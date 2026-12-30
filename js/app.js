@@ -1598,10 +1598,95 @@
     });
 
     // Exports
-    $('btn-export-png').addEventListener('click', function () {
+    var currentSaveAsset = null;
+    function closeSavePhotoModal() {
+      var m = $('save-photo-modal');
+      m.classList.add('hidden');
+      m.setAttribute('aria-hidden', 'true');
+      if (currentSaveAsset && currentSaveAsset.url) {
+        URL.revokeObjectURL(currentSaveAsset.url);
+      }
+      currentSaveAsset = null;
+      $('save-photo-img').removeAttribute('src');
+    }
+
+    function openSavePhotoModal(asset) {
+      if (currentSaveAsset && currentSaveAsset.url) {
+        URL.revokeObjectURL(currentSaveAsset.url);
+      }
+      currentSaveAsset = asset;
+      $('save-photo-img').src = asset.url;
+      var shareBtn = $('btn-modal-share-photo');
+      if (VB.Composer.canShareFile(asset.file)) {
+        shareBtn.classList.remove('hidden');
+      } else {
+        shareBtn.classList.add('hidden');
+      }
+      var m = $('save-photo-modal');
+      m.classList.remove('hidden');
+      m.setAttribute('aria-hidden', 'false');
+    }
+
+    $('btn-save-album').addEventListener('click', function () {
+      var btn = this;
       VB.Audio.playShutter();
-      VB.Composer.exportPNG(getProcessedSlots(), currentCardOpts());
-      toast('已下載高清無浮水印相卡 PNG！');
+      btn.disabled = true;
+      VB.Composer.renderCardBlob(getProcessedSlots(), currentCardOpts()).then(function (asset) {
+        var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        if (isTouch && VB.Composer.canShareFile(asset.file)) {
+          VB.Composer.shareFile(asset.file, 'Velvet Booth 相卡').then(function () {
+            toast('已開啟系統分享，揀「儲存影像」即可存落相簿！');
+            setTimeout(function () { URL.revokeObjectURL(asset.url); }, 10000);
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') {
+              openSavePhotoModal(asset);
+            } else {
+              openSavePhotoModal(asset);
+            }
+          });
+        } else {
+          openSavePhotoModal(asset);
+        }
+      }).catch(function () {
+        toast('產生圖片失敗，請再試一次');
+      }).finally(function () {
+        btn.disabled = false;
+      });
+    });
+
+    $('btn-modal-share-photo').addEventListener('click', function () {
+      if (!currentSaveAsset || !currentSaveAsset.file) return;
+      VB.Composer.shareFile(currentSaveAsset.file, 'Velvet Booth 相卡').then(function () {
+        toast('已開啟系統分享，揀「儲存影像」即可存落相簿！');
+      }).catch(function (err) {
+        if (!err || err.name !== 'AbortError') {
+          toast('可直接長按上方相片儲存落相簿');
+        }
+      });
+    });
+
+    $('btn-modal-download-photo').addEventListener('click', function () {
+      if (!currentSaveAsset) return;
+      VB.Composer.downloadBlob(currentSaveAsset.blob, currentSaveAsset.filename);
+      toast('已開始下載高清無浮水印 PNG！');
+    });
+
+    $('btn-close-save-modal').addEventListener('click', closeSavePhotoModal);
+    $('save-photo-modal').addEventListener('click', function (ev) {
+      if (ev.target === this) closeSavePhotoModal();
+    });
+
+    $('btn-export-png').addEventListener('click', function () {
+      var btn = this;
+      VB.Audio.playShutter();
+      btn.disabled = true;
+      VB.Composer.exportPNG(getProcessedSlots(), currentCardOpts()).then(function () {
+        toast('已下載高清無浮水印相卡 PNG！');
+      }).catch(function () {
+        toast('下載失敗，請撳「存落相簿 / 儲存高清原圖」長按儲存');
+      }).finally(function () {
+        btn.disabled = false;
+      });
     });
     $('btn-export-video').addEventListener('click', function () {
       var btn = this;
@@ -1609,13 +1694,13 @@
       btn.textContent = '⏳ 正在錄製動態 Live 短片 0%';
       VB.Composer.exportMotionVideo(state.slots, currentCardOpts(), function (pct) {
         btn.textContent = '⏳ 正在錄製動態 Live 短片 ' + pct + '%';
-      }).then(function () {
-        toast('動態 Live 短片已下載！');
+      }).then(function (res) {
+        toast('動態 Live 短片（.' + (res && res.ext ? res.ext : 'webm') + '）已下載！');
       }).catch(function () {
-        toast('目前瀏覽器不支援影片匯出，請改用 PNG 下載');
+        toast('目前瀏覽器不支援影片匯出，請改用 PNG 儲存');
       }).finally(function () {
         btn.disabled = false;
-        btn.textContent = '🎞️ 匯出動態 Live 短片（WebM）';
+        btn.textContent = '🎞️ 匯出動態 Live 短片（MP4 / WebM）';
       });
     });
     $('btn-studio-back-booth').addEventListener('click', function () {

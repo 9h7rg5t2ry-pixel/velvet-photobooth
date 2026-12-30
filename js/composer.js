@@ -325,23 +325,97 @@
     return targetCanvas;
   }
 
-  function downloadDataUrl(url, filename) {
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
     a.download = filename;
+    a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
-    setTimeout(function () { a.remove(); }, 150);
+    setTimeout(function () {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 30000);
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    var parts = dataUrl.split(',');
+    var mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+    var bin = atob(parts[1]);
+    var len = bin.length;
+    var bytes = new Uint8Array(len);
+    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  function renderCardBlob(processedPhotos, opts) {
+    return new Promise(function (resolve, reject) {
+      var out = document.createElement('canvas');
+      renderCard(out, processedPhotos, opts);
+      var stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      var filename = 'velvet-booth-' + stamp + '.png';
+
+      function finish(blob) {
+        if (!blob) {
+          reject(new Error('無法產生圖片檔案'));
+          return;
+        }
+        var file = null;
+        try {
+          file = new File([blob], filename, { type: 'image/png' });
+        } catch (e) {
+          file = null;
+        }
+        resolve({
+          blob: blob,
+          url: URL.createObjectURL(blob),
+          filename: filename,
+          file: file,
+        });
+      }
+
+      if (out.toBlob) {
+        out.toBlob(function (blob) {
+          if (blob) {
+            finish(blob);
+          } else {
+            try { finish(dataUrlToBlob(out.toDataURL('image/png'))); } catch (err) { reject(err); }
+          }
+        }, 'image/png');
+      } else {
+        try { finish(dataUrlToBlob(out.toDataURL('image/png'))); } catch (err) { reject(err); }
+      }
+    });
+  }
+
+  function canShareFile(file) {
+    try {
+      return !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function shareFile(file, title) {
+    if (!canShareFile(file)) {
+      return Promise.reject(new Error('UNSUPPORTED'));
+    }
+    return navigator.share({
+      files: [file],
+      title: title || 'Velvet Booth 相卡',
+    });
   }
 
   function exportPNG(processedPhotos, opts) {
-    var out = document.createElement('canvas');
-    renderCard(out, processedPhotos, opts);
-    var stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    downloadDataUrl(out.toDataURL('image/png'), 'velvet-booth-' + stamp + '.png');
+    return renderCardBlob(processedPhotos, opts).then(function (asset) {
+      downloadBlob(asset.blob, asset.filename);
+      setTimeout(function () { URL.revokeObjectURL(asset.url); }, 30000);
+      return asset;
+    });
   }
 
-  /* Exports a looping motion video (.webm / .mp4) from buffered slot frames */
+  /* Exports a looping motion video (.mp4 / .webm) from buffered slot frames */
   function exportMotionVideo(slots, opts, onProgress) {
     return new Promise(function (resolve, reject) {
       if (typeof MediaRecorder === 'undefined') {
@@ -356,10 +430,20 @@
       recCanvas.width = 1080;
       recCanvas.height = aspect === '9:16' ? 1920 : 1350;
 
-      var mime = 'video/webm;codecs=vp9';
-      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8';
-      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
-      if (!MediaRecorder.isTypeSupported(mime)) mime = '';
+      var candidates = [
+        'video/mp4;codecs=avc1.42E01E',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+      ];
+      var mime = '';
+      for (var c = 0; c < candidates.length; c++) {
+        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(candidates[c])) {
+          mime = candidates[c];
+          break;
+        }
+      }
 
       var stream = recCanvas.captureStream(20);
       var recorder;
@@ -372,12 +456,13 @@
       var chunks = [];
       recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
       recorder.onstop = function () {
-        var blob = new Blob(chunks, { type: mime || 'video/webm' });
-        var url = URL.createObjectURL(blob);
+        var finalMime = mime || recorder.mimeType || 'video/webm';
+        var ext = finalMime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
+        var blob = new Blob(chunks, { type: finalMime });
         var stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        downloadDataUrl(url, 'velvet-booth-live-' + stamp + '.webm');
-        setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
-        resolve(true);
+        var filename = 'velvet-booth-live-' + stamp + '.' + ext;
+        downloadBlob(blob, filename);
+        resolve({ blob: blob, filename: filename, ext: ext });
       };
 
       recorder.start();
@@ -411,6 +496,10 @@
   window.VB.Composer = {
     renderStripCanvas: renderStripCanvas,
     renderCard: renderCard,
+    renderCardBlob: renderCardBlob,
+    downloadBlob: downloadBlob,
+    canShareFile: canShareFile,
+    shareFile: shareFile,
     exportPNG: exportPNG,
     exportMotionVideo: exportMotionVideo,
   };
