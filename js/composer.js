@@ -1,0 +1,417 @@
+/* Velvet Booth — High-DPI Strip & Social Card Compositor + PNG / Motion Video Exporter */
+(function () {
+  window.VB = window.VB || {};
+
+  function getFrameSpec(frameId) {
+    var list = window.VB.STRIP_FRAMES;
+    for (var i = 0; i < list.length; i++) if (list[i].id === frameId) return list[i];
+    return list[0];
+  }
+
+  function getFontSpec(fontId) {
+    var list = window.VB.FONTS;
+    for (var i = 0; i < list.length; i++) if (list[i].id === fontId) return list[i];
+    return list[0];
+  }
+
+  function drawCoverImage(ctx, img, dx, dy, dw, dh) {
+    var iw = img.width || 1;
+    var ih = img.height || 1;
+    var ir = iw / ih;
+    var dr = dw / dh;
+    var sx = 0, sy = 0, sw = iw, sh = ih;
+    if (ir > dr) {
+      sw = ih * dr;
+      sx = (iw - sw) / 2;
+    } else {
+      sh = iw / dr;
+      sy = (ih - sh) / 2;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawSprockets(ctx, w, h) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(245, 240, 230, 0.22)';
+    var sw = 9;
+    var sh = 14;
+    var gap = 36;
+    for (var y = 18; y < h - 22; y += gap) {
+      drawRoundRect(ctx, 8, y, sw, sh, 2);
+      ctx.fill();
+      drawRoundRect(ctx, w - 8 - sw, y, sw, sh, 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* Renders a single strip (1x4 vertical) or 2x2 grid canvas */
+  function renderStripCanvas(photoCanvases, opts) {
+    var frame = getFrameSpec(opts.frameId);
+    var font = getFontSpec(opts.fontId);
+    var isGrid = opts.layoutMode === 'grid4';
+    var padX = frame.sprockets ? 26 : 22;
+    var padTop = 24;
+    var gap = 14;
+    var footerH = opts.note ? 114 : 84;
+
+    var cols = isGrid ? 2 : 1;
+    var rows = isGrid ? 2 : photoCanvases.length || 4;
+    var cellW = isGrid ? 260 : 320;
+    var cellH = isGrid ? 260 : 240;
+
+    var w = padX * 2 + cols * cellW + (cols - 1) * gap;
+    var h = padTop + rows * cellH + (rows - 1) * gap + footerH;
+
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var ctx = c.getContext('2d');
+
+    // Strip paper base
+    ctx.fillStyle = frame.bg;
+    drawRoundRect(ctx, 0, 0, w, h, 3);
+    ctx.fill();
+
+    // Subtle paper grain border
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0.75, 0.75, w - 1.5, h - 1.5);
+
+    if (frame.sprockets) {
+      drawSprockets(ctx, w, h);
+    }
+
+    // Subtle gold inner hairline for midnight-gold
+    if (frame.id === 'midnight-gold') {
+      ctx.strokeStyle = 'rgba(230,194,122,0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+    }
+
+    // Draw each photo slot
+    var total = cols * rows;
+    for (var i = 0; i < total; i++) {
+      var col = i % cols;
+      var row = Math.floor(i / cols);
+      var x = padX + col * (cellW + gap);
+      var y = padTop + row * (cellH + gap);
+
+      ctx.save();
+      drawRoundRect(ctx, x, y, cellW, cellH, 2);
+      ctx.clip();
+
+      var src = photoCanvases[i];
+      if (src) {
+        drawCoverImage(ctx, src, x, y, cellW, cellH);
+      } else {
+        ctx.fillStyle = '#E5DFD6';
+        ctx.fillRect(x, y, cellW, cellH);
+      }
+
+      // Optional vintage orange LED timestamp on bottom-right corner
+      if (opts.timestamp && src) {
+        var stamp = opts.timestampText || "'27 01 01";
+        ctx.font = "600 13px 'JetBrains Mono', ui-monospace, monospace";
+        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(255, 134, 48, 0.9)';
+        ctx.shadowColor = 'rgba(255, 92, 0, 0.65)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(stamp, x + cellW - 10, y + cellH - 10);
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+
+      // Inner crisp frame
+      ctx.strokeStyle = frame.innerBorder;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 0.5, y + 0.5, cellW - 1, cellH - 1);
+
+      // Tiny film frame number on sprocket film
+      if (frame.sprockets) {
+        ctx.fillStyle = 'rgba(232,188,108,0.72)';
+        ctx.font = "500 9px 'JetBrains Mono', monospace";
+        ctx.textAlign = 'left';
+        ctx.fillText('0' + ((opts.stripOffset || 0) + i + 1) + 'A', x + 4, y - 3);
+      }
+    }
+
+    // Footer title
+    var titleY = h - (opts.note ? 62 : 36);
+    ctx.fillStyle = frame.ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    var titleText = (opts.title || 'Happy New Year 2027').trim();
+    var fontSize = opts.fontId === 'cursive' ? 36 : opts.fontId === 'mono' ? 19 : 26;
+    if (titleText.length > 20) fontSize = Math.round(fontSize * 0.8);
+    ctx.font = (opts.fontId === 'cursive' ? '400 ' : '600 ') + fontSize + 'px ' + font.css;
+    ctx.fillText(titleText, w / 2, titleY, w - 36);
+
+    // Optional date / note line
+    if (opts.note && opts.note.trim()) {
+      ctx.fillStyle = frame.muted;
+      ctx.font = "500 11.5px 'Noto Sans TC', 'JetBrains Mono', sans-serif";
+      ctx.fillText(opts.note.trim(), w / 2, h - 22, w - 36);
+    }
+
+    return c;
+  }
+
+  /* Full Card Compositor (9:16 Story, 4:5 Post, or pure strip) */
+  function renderCard(targetCanvas, processedPhotos, opts) {
+    var ratio = opts.aspect || '9:16';
+    var w = 1080;
+    var h = ratio === '9:16' ? 1920 : ratio === '4:5' ? 1350 : 1220;
+
+    var isGrid = opts.layoutMode === 'grid4';
+    var useBoth = !isGrid && opts.layoutMode === 'dual8' && opts.stripSelection === 'both';
+
+    if (ratio === 'strip') {
+      var singleIdx = opts.stripSelection === 'strip2' ? processedPhotos.slice(4, 8) : processedPhotos.slice(0, 4);
+      var soloStrip = renderStripCanvas(singleIdx, {
+        frameId: opts.frameId,
+        fontId: opts.fontId,
+        layoutMode: isGrid ? 'grid4' : 'single4',
+        title: opts.title,
+        note: opts.note,
+        timestamp: opts.timestamp,
+        stripOffset: opts.stripSelection === 'strip2' ? 4 : 0,
+      });
+      targetCanvas.width = soloStrip.width * 2;
+      targetCanvas.height = soloStrip.height * 2;
+      var sctx = targetCanvas.getContext('2d');
+      sctx.drawImage(soloStrip, 0, 0, targetCanvas.width, targetCanvas.height);
+      if (window.VB.Stickers && opts.stickers && opts.stickers.length) {
+        window.VB.Stickers.drawCardStickers(sctx, targetCanvas.width, targetCanvas.height, opts.stickers, [{
+          cx: targetCanvas.width / 2,
+          cy: targetCanvas.height / 2,
+          top: 0,
+          bottom: targetCanvas.height,
+          left: 0,
+          right: targetCanvas.width,
+          width: targetCanvas.width,
+          height: targetCanvas.height,
+          rot: 0,
+        }]);
+      }
+      return targetCanvas;
+    }
+
+    targetCanvas.width = w;
+    targetCanvas.height = h;
+    var ctx = targetCanvas.getContext('2d');
+
+    // Textured paper background
+    var bgCanvas = window.VB.Textures.generatePaper(opts.paperId || 'fair-isle-midnight', w, h);
+    ctx.drawImage(bgCanvas, 0, 0, w, h);
+
+    var stripBounds = [];
+
+    if (useBoth) {
+      var s1 = renderStripCanvas(processedPhotos.slice(0, 4), {
+        frameId: opts.frameId,
+        fontId: opts.fontId,
+        layoutMode: 'single4',
+        title: opts.title,
+        note: opts.note,
+        timestamp: opts.timestamp,
+        stripOffset: 0,
+      });
+      var s2 = renderStripCanvas(processedPhotos.slice(4, 8), {
+        frameId: opts.frameId,
+        fontId: opts.fontId,
+        layoutMode: 'single4',
+        title: opts.title,
+        note: opts.note,
+        timestamp: opts.timestamp,
+        stripOffset: 4,
+      });
+
+      var maxStripW = ratio === '9:16' ? 426 : 396;
+      var maxStripH = ratio === '9:16' ? 1360 : 1120;
+      var scale = Math.min(maxStripW / s1.width, maxStripH / s1.height);
+      var dw = s1.width * scale;
+      var dh = s1.height * scale;
+      var gapX = ratio === '9:16' ? 44 : 42;
+      var totalW = dw * 2 + gapX;
+      var cx1 = (w - totalW) / 2 + dw / 2;
+      var cx2 = (w - totalW) / 2 + dw + gapX + dw / 2;
+      var cy = h * 0.5;
+      var tilt = opts.tilted !== false;
+
+      [
+        { canvas: s1, cx: cx1, cy: tilt ? cy - 22 : cy, rot: tilt ? -0.032 : 0 },
+        { canvas: s2, cx: cx2, cy: tilt ? cy + 20 : cy, rot: tilt ? 0.036 : 0 },
+      ].forEach(function (item) {
+        ctx.save();
+        ctx.translate(item.cx, item.cy);
+        ctx.rotate(item.rot);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
+        ctx.shadowBlur = 34;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 18;
+        ctx.drawImage(item.canvas, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+        stripBounds.push({
+          cx: item.cx,
+          cy: item.cy,
+          top: item.cy - dh / 2,
+          bottom: item.cy + dh / 2,
+          left: item.cx - dw / 2,
+          right: item.cx + dw / 2,
+          width: dw,
+          height: dh,
+          rot: item.rot,
+        });
+      });
+    } else {
+      var slice = !isGrid && opts.stripSelection === 'strip2'
+        ? processedPhotos.slice(4, 8)
+        : processedPhotos.slice(0, 4);
+      var stCanvas = renderStripCanvas(slice, {
+        frameId: opts.frameId,
+        fontId: opts.fontId,
+        layoutMode: isGrid ? 'grid4' : 'single4',
+        title: opts.title,
+        note: opts.note,
+        timestamp: opts.timestamp,
+        stripOffset: opts.stripSelection === 'strip2' ? 4 : 0,
+      });
+
+      var maxW = isGrid ? (ratio === '9:16' ? 840 : 800) : (ratio === '9:16' ? 540 : 480);
+      var maxH = ratio === '9:16' ? 1480 : 1140;
+      var sc = Math.min(maxW / stCanvas.width, maxH / stCanvas.height);
+      var sdw = stCanvas.width * sc;
+      var sdh = stCanvas.height * sc;
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      if (opts.tilted !== false) ctx.rotate(-0.02);
+      ctx.shadowColor = 'rgba(0,0,0,0.38)';
+      ctx.shadowBlur = 40;
+      ctx.shadowOffsetY = 20;
+      ctx.drawImage(stCanvas, -sdw / 2, -sdh / 2, sdw, sdh);
+      ctx.restore();
+      stripBounds.push({
+        cx: w / 2,
+        cy: h / 2,
+        top: h / 2 - sdh / 2,
+        bottom: h / 2 + sdh / 2,
+        left: w / 2 - sdw / 2,
+        right: w / 2 + sdw / 2,
+        width: sdw,
+        height: sdh,
+        rot: opts.tilted !== false ? -0.02 : 0,
+      });
+    }
+
+    if (window.VB.Stickers) {
+      window.VB.Stickers.drawCardStickers(ctx, w, h, opts.stickers, stripBounds);
+    }
+    return targetCanvas;
+  }
+
+  function downloadDataUrl(url, filename) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { a.remove(); }, 150);
+  }
+
+  function exportPNG(processedPhotos, opts) {
+    var out = document.createElement('canvas');
+    renderCard(out, processedPhotos, opts);
+    var stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    downloadDataUrl(out.toDataURL('image/png'), 'velvet-booth-' + stamp + '.png');
+  }
+
+  /* Exports a looping motion video (.webm / .mp4) from buffered slot frames */
+  function exportMotionVideo(slots, opts, onProgress) {
+    return new Promise(function (resolve, reject) {
+      if (typeof MediaRecorder === 'undefined') {
+        reject(new Error('此瀏覽器暫不支援影片匯出'));
+        return;
+      }
+      var recCanvas = document.createElement('canvas');
+      var aspect = opts.aspect === 'strip' ? '4:5' : opts.aspect;
+      var renderOpts = Object.assign({}, opts, { aspect: aspect });
+
+      // Pre-size
+      recCanvas.width = 1080;
+      recCanvas.height = aspect === '9:16' ? 1920 : 1350;
+
+      var mime = 'video/webm;codecs=vp9';
+      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8';
+      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
+      if (!MediaRecorder.isTypeSupported(mime)) mime = '';
+
+      var stream = recCanvas.captureStream(20);
+      var recorder;
+      try {
+        recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      var chunks = [];
+      recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+      recorder.onstop = function () {
+        var blob = new Blob(chunks, { type: mime || 'video/webm' });
+        var url = URL.createObjectURL(blob);
+        var stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        downloadDataUrl(url, 'velvet-booth-live-' + stamp + '.webm');
+        setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+        resolve(true);
+      };
+
+      recorder.start();
+      var totalFrames = 48; // ~2.4s boomerang loop
+      var idx = 0;
+
+      function drawNext() {
+        var t = idx / totalFrames;
+        var wave = t < 0.5 ? t * 2 : (1 - t) * 2;
+        var graded = slots.map(function (slot) {
+          if (!slot) return null;
+          if (slot.motionFrames && slot.motionFrames.length > 0) {
+            var fi = Math.min(slot.motionFrames.length - 1, Math.floor(wave * (slot.motionFrames.length - 1)));
+            return window.VB.Filters.applyFilter(slot.motionFrames[fi], opts.filterId, opts.grain, opts.bloom, opts.beauty);
+          }
+          return window.VB.Filters.applyFilter(slot.canvas, opts.filterId, opts.grain, opts.bloom, opts.beauty);
+        });
+        renderCard(recCanvas, graded, renderOpts);
+        if (onProgress) onProgress(Math.round(((idx + 1) / totalFrames) * 100));
+        idx++;
+        if (idx < totalFrames) {
+          setTimeout(drawNext, 50);
+        } else {
+          setTimeout(function () { recorder.stop(); }, 180);
+        }
+      }
+      drawNext();
+    });
+  }
+
+  window.VB.Composer = {
+    renderStripCanvas: renderStripCanvas,
+    renderCard: renderCard,
+    exportPNG: exportPNG,
+    exportMotionVideo: exportMotionVideo,
+  };
+})();

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Velvet Booth · 絨幕拍貼亭｜跨年專屬四格拍貼機</title>
+  <meta name="description" content="懷舊天鵝絨拍貼亭：引導式 8 姿勢連拍、動態人生四格、12 款 procedural 質感背景紙、專屬驚喜信封連結與高清無浮水印匯出。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235B1422'/%3E%3Crect x='9' y='5' width='14' height='22' rx='2' fill='%23F5EFE4'/%3E%3Crect x='11' y='7' width='10' height='6' fill='%231F2937'/%3E%3Crect x='11' y='15' width='10' height='6' fill='%231F2937'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Great+Vibes&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Subtle ambient textured backdrop managed by JS per screen & theme -->
+  <div id="app-backdrop" class="app-backdrop" aria-hidden="true"></div>
+  <div id="ring-light-overlay" class="ring-light-overlay" aria-hidden="true"></div>
+  <div id="shutter-flash" class="shutter-flash" aria-hidden="true"></div>
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="multi-upload-input" accept="image/*" multiple hidden />
+  <input type="file" id="single-upload-input" accept="image/*" hidden />
+
+  <!-- Top Utility Bar -->
+  <header class="topbar">
+    <div class="topbar-brand" id="btn-home-brand" role="button" tabindex="0" title="返回大廳">
+      <span class="brand-dot"></span>
+      <span class="brand-en">Velvet Booth</span>
+      <span class="brand-zh">絨幕拍貼亭</span>
+    </div>
+    <nav class="theme-pills" id="theme-pills" aria-label="主題切換"></nav>
+    <div class="topbar-actions">
+      <button type="button" class="top-pill" id="btn-open-gift-composer">🎁 驚喜邀請卡</button>
+      <button type="button" class="top-pill icon-only" id="btn-toggle-audio" title="切換音效" aria-label="切換音效">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Stage Container -->
+  <main class="stage-root">
+
+    <!-- ==================== STAGE 1: LOBBY ==================== -->
+    <section id="screen-lobby" class="screen active" aria-label="拍貼亭大廳">
+      <div class="lobby-cabinet">
+        <!-- Marquee Header -->
+        <div class="cabinet-marquee">
+          <div class="marquee-plaque">
+            <span class="marquee-title">Photobooth</span>
+            <span class="marquee-sub" id="lobby-theme-badge">NEW 2027 · 專屬拍貼亭</span>
+          </div>
+          <div class="marquee-bulbs" id="marquee-bulbs" aria-hidden="true"></div>
+        </div>
+
+        <!-- Cabinet Interior Split -->
+        <div class="cabinet-body">
+          <!-- Left Showcase Window -->
+          <div class="cabinet-showcase">
+            <div class="showcase-strip-wrap">
+              <canvas id="lobby-sample-strip" class="showcase-strip" width="320" height="860"></canvas>
+            </div>
+            <div class="showcase-meta">
+              <span class="showcase-tag" id="lobby-strip-label">8 poses · 1~4 格範例</span>
+              <div class="mode-toggle-group" id="lobby-mode-group">
+                <button type="button" class="mode-chip active" data-mode="dual8">雙條 8 連拍</button>
+                <button type="button" class="mode-chip" data-mode="single4">單條 4 連拍</button>
+                <button type="button" class="mode-chip" data-mode="grid4">2×2 田字格</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Velvet Curtain Entrance -->
+          <div class="cabinet-entrance">
+            <div class="booth-doorway" id="booth-doorway" role="button" tabindex="0" aria-label="點擊布簾進入拍貼亭">
+              <div class="booth-interior-glow">
+                <div class="interior-stool"></div>
+                <div class="interior-sign">READY?</div>
+              </div>
+              <div class="velvet-curtain curtain-left"></div>
+              <div class="velvet-curtain curtain-right"></div>
+              <div class="booth-floor-checker"></div>
+              <div class="curtain-cta-overlay">
+                <button type="button" class="btn-primary-pill btn-enter" id="btn-enter-booth">進入拍貼亭</button>
+                <p class="curtain-hint">點擊布簾就會打開喔</p>
+              </div>
+            </div>
+
+            <div class="entrance-secondary">
+              <button type="button" class="btn-ghost-pill" id="btn-lobby-upload">📁 也能上傳照片製作</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Optional Preview Gift Envelope button if viewing a theme -->
+      <div class="lobby-footer-note">
+        <span>支援 1080×1920 高清無浮水印下載 · 動態 Live 人生四格預覽 · 內建柔光補光燈</span>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 2: CAPTURE BOOTH ==================== -->
+    <section id="screen-booth" class="screen" aria-label="引導拍攝區">
+      <div class="booth-header">
+        <div class="pose-banner">
+          <div class="pose-meta-row">
+            <span class="filter-timer-pill hidden" id="filter-timer-pill">⏱ 試鏡揀濾鏡 · 40s</span>
+            <button type="button" class="btn-extend-time hidden" id="btn-extend-filter-time">+15s</button>
+            <span class="pose-index-pill" id="pose-index-pill">POSE 01 / 08</span>
+            <select id="pose-pack-select" class="pose-pack-select" aria-label="姿勢組合"></select>
+            <span class="camera-status-pill" id="camera-status-pill">正在啟動相機…</span>
+          </div>
+          <h1 class="pose-title-en" id="pose-title-en">countdown cheers</h1>
+          <p class="pose-quote" id="pose-quote">"Raise a glass to midnight"</p>
+          <p class="pose-zh" id="pose-zh">輕舉虛擬酒杯望向鏡頭，嘴角帶點微醺笑意</p>
+        </div>
+      </div>
+
+      <div class="booth-workspace" id="booth-workspace">
+        <!-- Camera Bezel Viewport -->
+        <div class="camera-column">
+          <div class="camera-bezel" id="camera-bezel">
+            <div class="bezel-hardware-top">
+              <span class="bezel-lens"></span>
+              <span class="bezel-rec-led" id="bezel-rec-led"></span>
+            </div>
+            <div class="viewport-frame" id="viewport-frame">
+              <video id="webcam-video" autoplay playsinline muted></video>
+              <canvas id="live-canvas" width="480" height="360"></canvas>
+              <div class="live-filter-badge" id="live-filter-badge">🎞️ 經典銀鹽黑白</div>
+              <div class="viewport-filter-timer hidden" id="viewport-filter-timer">⏱ 40s</div>
+              <div class="countdown-numeral" id="countdown-numeral"></div>
+              <div class="retake-banner hidden" id="retake-banner">重拍第 <span id="retake-slot-label">1</span> 格</div>
+              <div class="countdown-progress-track">
+                <div class="countdown-progress-bar" id="countdown-progress-bar"></div>
+              </div>
+            </div>
+            <div class="bezel-hardware-bottom">
+              <button type="button" class="shutter-trigger" id="btn-manual-shutter" title="立即快門拍攝">
+                <span class="shutter-core"></span>
+                <span id="shutter-label">開始連拍</span>
+              </button>
+              <button type="button" class="mini-bezel-btn" id="btn-demo-fill">✨ 一鍵示範照</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pre-Shoot 40s Filter Picker Column -->
+        <aside class="filter-picker-column hidden" id="filter-picker-column" aria-label="40 秒試鏡濾鏡挑選">
+          <div class="filter-tray-card">
+            <div class="filter-tray-head">
+              <div>
+                <span class="tray-eyebrow">STEP 01 · PRE-SHOOT</span>
+                <h3>挑選底片濾鏡</h3>
+              </div>
+              <span class="tray-timer-num" id="tray-timer-num">40s</span>
+            </div>
+            <div class="pre-shoot-filter-grid" id="pre-shoot-filter-grid"></div>
+            <div class="tray-beauty-box">
+              <div class="tray-beauty-head">
+                <span class="tray-beauty-title">美顏柔膚</span>
+                <div class="beauty-preset-pills" id="tray-beauty-presets"></div>
+              </div>
+              <div class="tray-beauty-sliders">
+                <label class="mini-slider">
+                  <span>磨皮 <b id="tray-val-smooth">48%</b></span>
+                  <input type="range" id="tray-slider-smooth" min="0" max="100" value="48" />
+                </label>
+                <label class="mini-slider">
+                  <span>氣色 <b id="tray-val-tone">36%</b></span>
+                  <input type="range" id="tray-slider-tone" min="0" max="100" value="36" />
+                </label>
+              </div>
+            </div>
+            <div class="tray-quick-row">
+              <button type="button" class="tray-mini-btn" id="btn-tray-ring">💡 柔光補光</button>
+              <button type="button" class="tray-mini-btn" id="btn-tray-mirror">🪞 鏡像翻轉</button>
+            </div>
+            <button type="button" class="btn-confirm-filter" id="btn-confirm-filter">✓ 選定濾鏡，立即開拍 →</button>
+          </div>
+        </aside>
+
+        <!-- Right Pose Reference Column -->
+        <aside class="pose-guide-column" id="pose-guide-column">
+          <div class="polaroid-guide-card">
+            <div class="washi-tape-top" aria-hidden="true"></div>
+            <span class="polaroid-label">現在跟著做</span>
+            <div class="polaroid-photo" id="current-pose-svg"></div>
+            <div class="polaroid-caption">
+              <strong id="polaroid-pose-title">countdown cheers</strong>
+              <span id="polaroid-pose-zh">輕舉虛擬酒杯望向鏡頭</span>
+            </div>
+          </div>
+
+          <div class="next-pose-card" id="next-pose-card">
+            <span class="next-pose-label">下一個姿勢預覽</span>
+            <div class="next-pose-body">
+              <div class="next-pose-thumb" id="next-pose-svg"></div>
+              <div class="next-pose-info">
+                <strong id="next-pose-title">once bitten</strong>
+                <span id="next-pose-sub">食指輕碰嘴唇</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Bottom Filmstrip Slots & Controls -->
+      <div class="booth-dock">
+        <div class="filmstrip-slots" id="filmstrip-slots"></div>
+        <!-- Compact Slot Action Popover -->
+        <div class="slot-popover hidden" id="slot-popover">
+          <span class="slot-pop-title" id="slot-pop-title">第 1 格</span>
+          <button type="button" class="pop-btn" id="btn-slot-retake">↻ 重拍此格</button>
+          <button type="button" class="pop-btn" id="btn-slot-replace">📁 換相片</button>
+          <button type="button" class="pop-btn" id="btn-slot-swap">⇄ 交換位置</button>
+          <button type="button" class="pop-btn close" id="btn-slot-close">✕</button>
+        </div>
+
+        <div class="booth-controls-row">
+          <button type="button" class="booth-pill" id="btn-exit-booth">← 離開拍貼亭</button>
+          <div class="segmented-pill" id="booth-filter-quick"></div>
+          <button type="button" class="booth-pill" id="btn-cycle-beauty">美顏：自然</button>
+          <button type="button" class="booth-pill hidden" id="btn-reopen-filter-phase">🎨 40s 試鏡</button>
+          <button type="button" class="booth-pill" id="btn-toggle-ring">💡 柔光補光</button>
+          <button type="button" class="booth-pill" id="btn-toggle-mirror">🪞 鏡像</button>
+          <button type="button" class="booth-pill" id="btn-cycle-timer">⏱ 3 秒</button>
+          <button type="button" class="booth-pill" id="btn-toggle-guide">🙈 隱藏姿勢範例</button>
+          <button type="button" class="booth-pill" id="btn-retake-all">↻ 全部重拍</button>
+          <button type="button" class="booth-pill primary-proceed" id="btn-go-print">🖨️ 沖印相片 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 3: PRINTING SLOT ==================== -->
+    <section id="screen-printing" class="screen" aria-label="相片沖印中">
+      <div class="printer-stage">
+        <div class="printer-machine">
+          <div class="printer-plaque">Photos</div>
+          <div class="printer-slot-bevel">
+            <div class="printer-slot-dark"></div>
+          </div>
+          <div class="printer-feed-mask">
+            <div class="printer-strips-track" id="printer-strips-track">
+              <canvas id="print-strip-1" class="printing-strip"></canvas>
+              <canvas id="print-strip-2" class="printing-strip"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="printer-status-bar">
+          <span class="printer-status-pill" id="printer-status-text">2 條專屬拍貼正在緩慢印出中…</span>
+          <button type="button" class="btn-ghost-pill dark" id="btn-skip-print">略過動畫 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 4: STUDIO CUSTOMIZER ==================== -->
+    <section id="screen-studio" class="screen" aria-label="相卡設計工作室">
+      <div class="studio-layout">
+        <!-- Left Sticky Live Preview -->
+        <div class="studio-preview-col">
+          <div class="preview-mode-switch">
+            <button type="button" class="prev-mode-btn active" data-prevmode="static">📸 靜態高清相卡</button>
+            <button type="button" class="prev-mode-btn" data-prevmode="live">🎞️ 動態 Live 預覽</button>
+          </div>
+          <div class="studio-card-stage">
+            <canvas id="studio-preview-canvas" class="studio-preview-canvas" width="1080" height="1920"></canvas>
+          </div>
+          <div class="preview-foot-hint" id="studio-dim-hint">1080 × 1920 px · 無浮水印高清輸出</div>
+        </div>
+
+        <!-- Right Customization Panel -->
+        <div class="studio-controls-col">
+          <div class="studio-panel">
+            <div class="studio-heading">
+              <span class="studio-eyebrow">Pick your paper</span>
+              <h2>挑選背景紙與相卡樣式</h2>
+              <p>自由搭配 12 款質感背景紙、底片色調、文字與貼紙，打造專屬跨年四格。</p>
+            </div>
+
+            <!-- 1. Backing Papers -->
+            <div class="control-block">
+              <div class="block-label">背景紙樣式 <span id="active-paper-name" class="block-value">午夜藍金毛衣</span></div>
+              <div class="paper-swatch-grid" id="paper-swatch-grid"></div>
+            </div>
+
+            <!-- 2. Aspect Ratio & Strip Layout -->
+            <div class="control-block">
+              <div class="block-label">輸出尺寸與擺放</div>
+              <div class="chip-row" id="aspect-row">
+                <button type="button" class="studio-chip active" data-aspect="9:16">限時動態 9:16</button>
+                <button type="button" class="studio-chip" data-aspect="4:5">貼文 4:5</button>
+                <button type="button" class="studio-chip" data-aspect="strip">純拍貼相紙</button>
+              </div>
+              <div class="chip-row" id="strip-sel-row">
+                <button type="button" class="studio-chip" data-sel="strip1">第 1 條</button>
+                <button type="button" class="studio-chip" data-sel="strip2">第 2 條</button>
+                <button type="button" class="studio-chip active" data-sel="both">2 條一起</button>
+                <button type="button" class="studio-chip active" id="btn-toggle-tilt">微傾擺放</button>
+              </div>
+            </div>
+
+            <!-- 3. Strip Border Frames -->
+            <div class="control-block">
+              <div class="block-label">拍貼條相紙邊框</div>
+              <div class="frame-swatch-row" id="frame-swatch-row"></div>
+            </div>
+
+            <!-- 4. Film Stocks & Beauty Retouch -->
+            <div class="control-block">
+              <div class="block-label">底片濾鏡與美顏質感</div>
+              <div class="chip-row wrap" id="studio-filter-row"></div>
+              <div class="chip-row" id="studio-beauty-presets"></div>
+              <div class="slider-grid">
+                <label class="slider-item">
+                  <span>磨皮柔膚 <b id="val-smooth">48%</b></span>
+                  <input type="range" id="slider-smooth" min="0" max="100" value="48" />
+                </label>
+                <label class="slider-item">
+                  <span>冷白氣色 <b id="val-tone">36%</b></span>
+                  <input type="range" id="slider-tone" min="0" max="100" value="36" />
+                </label>
+                <label class="slider-item">
+                  <span>底片顆粒 <b id="val-grain">18%</b></span>
+                  <input type="range" id="slider-grain" min="0" max="80" value="18" />
+                </label>
+                <label class="slider-item">
+                  <span>柔焦光暈 <b id="val-bloom">15%</b></span>
+                  <input type="range" id="slider-bloom" min="0" max="80" value="15" />
+                </label>
+              </div>
+              <div class="chip-row">
+                <button type="button" class="studio-chip" id="btn-toggle-timestamp">⏱ 角落日期印記 ('27 01 01)</button>
+              </div>
+            </div>
+
+            <!-- 5. Title, Font & Note -->
+            <div class="control-block">
+              <div class="block-label">底部標題與備註</div>
+              <input type="text" id="input-strip-title" class="studio-input" maxlength="32" value="Happy New Year 2027" placeholder="輸入相紙底部標題" />
+              <div class="preset-chips" id="title-preset-chips"></div>
+              <div class="chip-row wrap" id="font-row"></div>
+              <input type="text" id="input-strip-note" class="studio-input" maxlength="44" placeholder="日期、一行備註（選填，例：2026.12.31）" />
+            </div>
+
+            <!-- 6. Stickers -->
+            <div class="control-block">
+              <div class="block-label">裝飾貼紙（點擊開關）</div>
+              <div class="sticker-row" id="sticker-row"></div>
+            </div>
+
+            <!-- 7. Exports -->
+            <div class="studio-export-stack">
+              <button type="button" class="btn-export-primary" id="btn-export-png">⬇ 儲存高清相卡（PNG · 無浮水印）</button>
+              <button type="button" class="btn-export-secondary" id="btn-export-video">🎞️ 匯出動態 Live 短片（WebM）</button>
+              <div class="export-sub-actions">
+                <button type="button" class="btn-text-link" id="btn-studio-back-booth">← 返回單格調整 / 重拍</button>
+                <button type="button" class="btn-text-link" id="btn-studio-gift">🎁 打包成驚喜邀請卡</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== GIFT ENVELOPE OVERLAY (REVEAL) ==================== -->
+  <div id="gift-reveal-modal" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="envelope-stage">
+      <div class="envelope-card" id="envelope-card">
+        <div class="envelope-flap"></div>
+        <div class="envelope-letter">
+          <span class="letter-tag" id="gift-display-badge">SPECIAL INVITATION</span>
+          <h2 class="letter-subject" id="gift-display-subject">2027 第一張合照 先預約給妳</h2>
+          <p class="letter-to">To <span id="gift-display-to">親愛的妳</span>，</p>
+          <p class="letter-body" id="gift-display-body">上次聽妳說跨年想拍拍貼，但那天外面一定人擠人。所以我幫妳做了一間專屬絨幕拍貼亭，在家倒數完就能一起拍，想重拍幾次都可以 ✨</p>
+          <p class="letter-from">— <span id="gift-display-from">你的專屬攝影師</span></p>
+          <button type="button" class="btn-primary-pill" id="btn-open-gift-booth">開啟拍貼亭 ✨</button>
+        </div>
+        <button type="button" class="wax-seal-btn" id="btn-break-seal" aria-label="拆開火漆印章">
+          <span>拆</span>
+        </button>
+        <p class="envelope-front-caption" id="envelope-front-caption">點擊火漆印章開啟專屬邀請函</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GIFT COMPOSER MODAL ==================== -->
+  <div id="gift-composer-modal" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="composer-card">
+      <div class="composer-header">
+        <div>
+          <span class="composer-eyebrow">GIFT LINK GENERATOR</span>
+          <h3>製作專屬驚喜邀請卡</h3>
+        </div>
+        <button type="button" class="modal-close-btn" id="btn-close-composer" aria-label="關閉">✕</button>
+      </div>
+      <div class="composer-form">
+        <label>
+          <span>收件人稱呼</span>
+          <input type="text" id="gc-to" class="studio-input" value="親愛的妳" maxlength="20" />
+        </label>
+        <label>
+          <span>寄件人署名</span>
+          <input type="text" id="gc-from" class="studio-input" value="一直都在的人" maxlength="20" />
+        </label>
+        <label>
+          <span>信件標題</span>
+          <input type="text" id="gc-subject" class="studio-input" value="2027 第一張合照 先預約給妳" maxlength="36" />
+        </label>
+        <label>
+          <span>悄悄話內容</span>
+          <textarea id="gc-body" class="studio-input" rows="3" maxlength="200">上次聽妳說跨年想拍拍貼，但那天外面一定人擠人。所以我做了一間專屬絨幕拍貼亭，在家倒數完就能拍，想重拍幾次都可以 ✨</textarea>
+        </label>
+        <div class="composer-link-box" id="gc-link-box">
+          <input type="text" id="gc-url-output" readonly class="studio-input mono" />
+          <button type="button" class="btn-primary-pill sm" id="btn-copy-gift-link">複製連結</button>
+        </div>
+        <div class="composer-actions">
+          <button type="button" class="btn-ghost-pill dark" id="btn-preview-gift">✉ 預覽信封開場</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast feedback -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Scripts -->
+  <script defer src="js/data.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/textures.js"></script>
+  <script defer src="js/filters.js"></script>
+  <script defer src="js/stickers.js"></script>
+  <script defer src="js/composer.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
