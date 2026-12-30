@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Great+Vibes&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261230d" />
+  <link rel="stylesheet" href="styles.css?v=20261231a" />
 </head>
 <body>
   <!-- Subtle ambient textured backdrop managed by JS per screen & theme -->
@@ -215,6 +215,7 @@
         <div class="slot-popover hidden" id="slot-popover">
           <span class="slot-pop-title" id="slot-pop-title">第 1 格</span>
           <button type="button" class="pop-btn" id="btn-slot-retake">↻ 重拍此格</button>
+          <button type="button" class="pop-btn" id="btn-slot-crop">✥ 調整位置</button>
           <button type="button" class="pop-btn" id="btn-slot-replace">📁 換相片</button>
           <button type="button" class="pop-btn" id="btn-slot-swap">⇄ 交換位置</button>
           <button type="button" class="pop-btn close" id="btn-slot-close">✕</button>
@@ -278,7 +279,44 @@
             <div class="studio-heading">
               <span class="studio-eyebrow">Pick your paper</span>
               <h2>挑選背景紙與相卡樣式</h2>
-              <p>自由搭配 12 款質感背景紙、底片色調、文字與貼紙，打造專屬跨年四格。</p>
+              <p>自由搭配 12 款質感背景紙、相片構圖位置、底片色調、文字與貼紙，打造專屬跨年四格。</p>
+            </div>
+
+            <!-- 0. Photo Framing & Slot Order -->
+            <div class="control-block" id="studio-position-block">
+              <div class="block-label">相片位置與順序調整 <span id="studio-active-slot-label" class="block-value">第 1 格</span></div>
+              <div class="studio-slot-strip" id="studio-slot-strip"></div>
+              <div class="slot-order-toolbar">
+                <button type="button" class="studio-chip" id="btn-slot-move-prev">◀ 前移</button>
+                <button type="button" class="studio-chip" id="btn-slot-move-next">後移 ▶</button>
+                <button type="button" class="studio-chip" id="btn-studio-swap-toggle">⇄ 點兩格互換</button>
+                <button type="button" class="studio-chip" id="btn-studio-replace-slot">📁 換此格相</button>
+              </div>
+              <div class="studio-crop-stage" id="studio-crop-stage">
+                <canvas id="studio-crop-canvas" width="480" height="360"></canvas>
+                <div class="crop-grid-overlay" aria-hidden="true"></div>
+                <div class="crop-drag-hint">✥ 直接拖拉相片移位 · 雙指或滾輪縮放</div>
+              </div>
+              <div class="crop-slider-stack">
+                <label class="slider-item">
+                  <span>縮放大小 <b id="val-crop-zoom">100%</b></span>
+                  <input type="range" id="slider-crop-zoom" min="100" max="250" value="100" />
+                </label>
+                <div class="slider-grid compact">
+                  <label class="slider-item">
+                    <span>左右位置 <b id="val-crop-x">置中</b></span>
+                    <input type="range" id="slider-crop-x" min="-65" max="65" value="0" />
+                  </label>
+                  <label class="slider-item">
+                    <span>上下位置 <b id="val-crop-y">置中</b></span>
+                    <input type="range" id="slider-crop-y" min="-65" max="65" value="0" />
+                  </label>
+                </div>
+              </div>
+              <div class="chip-row">
+                <button type="button" class="studio-chip" id="btn-crop-reset-one">↺ 重置此格位置</button>
+                <button type="button" class="studio-chip" id="btn-crop-reset-all">↺ 全部重置</button>
+              </div>
             </div>
 
             <!-- 1. Backing Papers -->
@@ -448,16 +486,54 @@
     </div>
   </div>
 
+  <!-- ==================== CROP / POSITION PHOTO MODAL (BOOTH) ==================== -->
+  <div id="crop-photo-modal" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="composer-card crop-modal-card">
+      <div class="composer-header">
+        <div>
+          <span class="composer-eyebrow">ADJUST FRAMING · 調整相片位置</span>
+          <h3 id="crop-modal-title">調整第 1 格位置</h3>
+        </div>
+        <button type="button" class="modal-close-btn" id="btn-close-crop-modal" aria-label="關閉">✕</button>
+      </div>
+      <div class="studio-crop-stage" id="modal-crop-stage">
+        <canvas id="modal-crop-canvas" width="480" height="360"></canvas>
+        <div class="crop-grid-overlay" aria-hidden="true"></div>
+        <div class="crop-drag-hint">✥ 拖拉畫面調整構圖 · 雙指或滾輪縮放</div>
+      </div>
+      <div class="crop-slider-stack">
+        <label class="slider-item">
+          <span>縮放大小 <b id="modal-val-crop-zoom">100%</b></span>
+          <input type="range" id="modal-slider-crop-zoom" min="100" max="250" value="100" />
+        </label>
+        <div class="slider-grid compact">
+          <label class="slider-item">
+            <span>左右位置 <b id="modal-val-crop-x">置中</b></span>
+            <input type="range" id="modal-slider-crop-x" min="-65" max="65" value="0" />
+          </label>
+          <label class="slider-item">
+            <span>上下位置 <b id="modal-val-crop-y">置中</b></span>
+            <input type="range" id="modal-slider-crop-y" min="-65" max="65" value="0" />
+          </label>
+        </div>
+      </div>
+      <div class="crop-modal-actions">
+        <button type="button" class="studio-chip" id="btn-modal-crop-reset">↺ 置中重置</button>
+        <button type="button" class="btn-export-primary sm" id="btn-modal-crop-done">✓ 完成調整</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast feedback -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts -->
-  <script defer src="js/data.js?v=20261230d"></script>
-  <script defer src="js/audio.js?v=20261230d"></script>
-  <script defer src="js/textures.js?v=20261230d"></script>
-  <script defer src="js/filters.js?v=20261230d"></script>
-  <script defer src="js/stickers.js?v=20261230d"></script>
-  <script defer src="js/composer.js?v=20261230d"></script>
-  <script defer src="js/app.js?v=20261230d"></script>
+  <script defer src="js/data.js?v=20261231a"></script>
+  <script defer src="js/audio.js?v=20261231a"></script>
+  <script defer src="js/textures.js?v=20261231a"></script>
+  <script defer src="js/filters.js?v=20261231a"></script>
+  <script defer src="js/stickers.js?v=20261231a"></script>
+  <script defer src="js/composer.js?v=20261231a"></script>
+  <script defer src="js/app.js?v=20261231a"></script>
 </body>
 </html>

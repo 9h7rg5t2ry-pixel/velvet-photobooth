@@ -28,15 +28,19 @@
     autoShootTimer: null,
 
     // Capture data
-    slots: [], // Array of { canvas, motionFrames, rev }
+    slots: [], // Array of { canvas, motionFrames, thumbUrl, transform, rev }
     activeSlot: 0,
     capturing: false,
     retakeSingleSlot: null, // number | null
     swapSourceIdx: null,
     selectedPopoverSlot: null,
+    uploadTargetSlot: null,
+    modalCropSlot: null,
     ringBuffer: [], // rolling live motion frames
 
     // Studio customization
+    studioEditSlot: 0,
+    studioSwapSource: null,
     cardPaperId: 'fair-isle-midnight',
     aspect: '9:16', // 9:16 | 4:5 | strip
     stripSelection: 'both', // strip1 | strip2 | both
@@ -167,6 +171,8 @@
       state.capturing = false;
       applyBackdrop(theme.studioBgPaper);
       stopCamera();
+      state.studioSwapSource = null;
+      if (state.studioEditSlot >= state.slots.length) state.studioEditSlot = 0;
       syncStudioControlsUI();
       renderStudioPreview();
       if (state.previewMode === 'live') startStudioLiveLoop();
@@ -758,7 +764,80 @@
     state.processedCache = {};
   }
 
-  function captureIntoSlot(idx, customCanvas, customMotion) {
+  function defaultTransform() {
+    return { x: 0, y: 0, zoom: 1 };
+  }
+
+  function ensureSlotTransform(slot) {
+    if (!slot) return defaultTransform();
+    if (!slot.transform || typeof slot.transform !== 'object') {
+      slot.transform = defaultTransform();
+    }
+    return slot.transform;
+  }
+
+  function cloneSlot(slot) {
+    if (!slot) return null;
+    var tf = ensureSlotTransform(slot);
+    return {
+      canvas: slot.canvas,
+      motionFrames: slot.motionFrames,
+      thumbUrl: slot.thumbUrl,
+      transform: { x: tf.x, y: tf.y, zoom: tf.zoom },
+      rev: Date.now() + Math.random(),
+    };
+  }
+
+  function isTransformAdjusted(tf) {
+    if (!tf) return false;
+    return Math.abs(tf.x || 0) > 0.005 || Math.abs(tf.y || 0) > 0.005 || Math.abs((tf.zoom || 1) - 1) > 0.005;
+  }
+
+  function currentCellAspect() {
+    return state.layoutMode === 'grid4' ? 1 : (4 / 3);
+  }
+
+  function imageToSourceCanvas(img, maxDim) {
+    var iw = img.naturalWidth || img.width || 1;
+    var ih = img.naturalHeight || img.height || 1;
+    var limit = maxDim || 960;
+    var scale = Math.min(1, limit / Math.max(iw, ih));
+    var w = Math.max(1, Math.round(iw * scale));
+    var h = Math.max(1, Math.round(ih * scale));
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    return c;
+  }
+
+  function refreshSlotThumb(idx) {
+    var slot = state.slots[idx];
+    if (!slot || !slot.canvas) return;
+    var thumb = document.createElement('canvas');
+    thumb.width = 160;
+    thumb.height = 120;
+    var tctx = thumb.getContext('2d');
+    VB.Composer.drawCoverImage(tctx, slot.canvas, 0, 0, 160, 120, ensureSlotTransform(slot));
+    VB.Filters.gradeCanvasInPlace(tctx, 160, 120, state.filterId, currentBeautyOpts());
+    slot.thumbUrl = thumb.toDataURL('image/jpeg', 0.8);
+  }
+
+  function swapSlots(a, b) {
+    if (a === b || a < 0 || b < 0 || a >= state.slots.length || b >= state.slots.length) return;
+    var tmp = state.slots[a];
+    state.slots[a] = state.slots[b];
+    state.slots[b] = tmp;
+    invalidateCache();
+  }
+
+  function getSlotTransforms() {
+    return state.slots.map(function (slot) {
+      return ensureSlotTransform(slot);
+    });
+  }
+
+  function captureIntoSlot(idx, customCanvas, customMotion, customTransform) {
     var src = customCanvas || (function () {
       var c = document.createElement('canvas');
       c.width = 720; c.height = 540;
@@ -776,18 +855,18 @@
       : null);
 
     var rev = Date.now() + Math.random();
-    var thumb = document.createElement('canvas');
-    thumb.width = 160; thumb.height = 120;
-    var tctx = thumb.getContext('2d');
-    tctx.drawImage(src, 0, 0, 160, 120);
-    VB.Filters.gradeCanvasInPlace(tctx, 160, 120, state.filterId, currentBeautyOpts());
+    var tf = customTransform
+      ? { x: customTransform.x || 0, y: customTransform.y || 0, zoom: customTransform.zoom || 1 }
+      : defaultTransform();
 
     state.slots[idx] = {
       canvas: src,
       motionFrames: motion,
-      thumbUrl: thumb.toDataURL('image/jpeg', 0.8),
+      thumbUrl: '',
+      transform: tf,
       rev: rev,
     };
+    refreshSlotThumb(idx);
     invalidateCache();
 
     // Flash + sound
@@ -929,22 +1008,14 @@
       reader.onload = function (ev) {
         var img = new Image();
         img.onload = function () {
-          var c = document.createElement('canvas');
-          c.width = 640; c.height = 480;
-          var ctx = c.getContext('2d');
-          var ir = img.width / img.height;
-          var dr = 4 / 3;
-          var sx = 0, sy = 0, sw = img.width, sh = img.height;
-          if (ir > dr) { sw = img.height * dr; sx = (img.width - sw) / 2; }
-          else { sh = img.width / dr; sy = (img.height - sh) / 2; }
-          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 640, 480);
+          var c = imageToSourceCanvas(img, 960);
           captureIntoSlot(i, c, null);
           loaded++;
           if (loaded === list.length) {
             // Fill remaining slots if fewer than needed
             var need = requiredSlots();
             for (var k = list.length; k < need; k++) {
-              captureIntoSlot(k, state.slots[k % list.length].canvas, null);
+              state.slots[k] = cloneSlot(state.slots[k % list.length]);
             }
             toast('已匯入 ' + list.length + ' 張相片，正在沖印 ✨');
             setScreen('printing');
@@ -971,6 +1042,7 @@
 
   function startPrintingSequence() {
     var graded = getProcessedSlots();
+    var allTf = getSlotTransforms();
     var isGrid = state.layoutMode === 'grid4';
     var isDual = state.layoutMode === 'dual8';
     var s1 = VB.Composer.renderStripCanvas(graded.slice(0, 4), {
@@ -981,6 +1053,7 @@
       note: '',
       timestamp: state.timestamp,
       stripOffset: 0,
+      transforms: allTf.slice(0, 4),
     });
     var p1 = $('print-strip-1');
     p1.width = s1.width; p1.height = s1.height;
@@ -997,6 +1070,7 @@
         note: '',
         timestamp: state.timestamp,
         stripOffset: 4,
+        transforms: allTf.slice(4, 8),
       });
       p2.width = s2.width; p2.height = s2.height;
       p2.getContext('2d').drawImage(s2, 0, 0);
@@ -1212,6 +1286,275 @@
         ? '1080 × 1350 px · IG 貼文比例 · 無浮水印'
         : '高清純拍貼相紙條 · 無浮水印';
     $('studio-dim-hint').textContent = dimText;
+
+    // Photo position & slot order controls
+    renderStudioSlotStrip();
+    syncCropSlidersUI(state.studioEditSlot, '');
+    renderCropViewport($('studio-crop-canvas'), state.studioEditSlot);
+  }
+
+  function formatPanLabel(val, axis) {
+    if (Math.abs(val) < 0.01) return '置中';
+    var pct = Math.round(Math.abs(val) * 100) + '%';
+    if (axis === 'x') return (val > 0 ? '右 +' : '左 -') + pct;
+    return (val > 0 ? '下 +' : '上 -') + pct;
+  }
+
+  function syncCropSlidersUI(slotIdx, prefix) {
+    var slot = state.slots[slotIdx];
+    var tf = ensureSlotTransform(slot);
+    var p = prefix || '';
+    var zEl = $(p + 'slider-crop-zoom');
+    var xEl = $(p + 'slider-crop-x');
+    var yEl = $(p + 'slider-crop-y');
+    if (zEl) zEl.value = Math.round((tf.zoom || 1) * 100);
+    if (xEl) xEl.value = Math.round((tf.x || 0) * 100);
+    if (yEl) yEl.value = Math.round((tf.y || 0) * 100);
+    var vz = $(p + 'val-crop-zoom');
+    var vx = $(p + 'val-crop-x');
+    var vy = $(p + 'val-crop-y');
+    if (vz) vz.textContent = Math.round((tf.zoom || 1) * 100) + '%';
+    if (vx) vx.textContent = formatPanLabel(tf.x || 0, 'x');
+    if (vy) vy.textContent = formatPanLabel(tf.y || 0, 'y');
+  }
+
+  function renderCropViewport(canvasEl, slotIdx) {
+    if (!canvasEl) return;
+    var isGrid = state.layoutMode === 'grid4';
+    var w = isGrid ? 400 : 480;
+    var h = isGrid ? 400 : 360;
+    if (canvasEl.width !== w || canvasEl.height !== h) {
+      canvasEl.width = w;
+      canvasEl.height = h;
+    }
+    var ctx = canvasEl.getContext('2d');
+    ctx.fillStyle = '#1B1715';
+    ctx.fillRect(0, 0, w, h);
+    var slot = state.slots[slotIdx];
+    if (!slot) return;
+    var processed = getProcessedSlots()[slotIdx] || slot.canvas;
+    if (processed) {
+      VB.Composer.drawCoverImage(ctx, processed, 0, 0, w, h, ensureSlotTransform(slot));
+    }
+  }
+
+  function renderStudioSlotStrip() {
+    var wrap = $('studio-slot-strip');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    var total = requiredSlots();
+    if (state.studioEditSlot >= total) state.studioEditSlot = Math.max(0, total - 1);
+
+    for (var i = 0; i < total; i++) {
+      (function (idx) {
+        var slot = state.slots[idx];
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'studio-slot-tile'
+          + (idx === state.studioEditSlot ? ' active' : '')
+          + (state.studioSwapSource === idx ? ' swap-source' : '');
+        btn.draggable = !!slot;
+        btn.dataset.slot = idx;
+        btn.title = '第 ' + (idx + 1) + ' 格（可拖曳交換順序）';
+
+        if (slot && slot.thumbUrl) {
+          var img = document.createElement('img');
+          img.src = slot.thumbUrl;
+          img.alt = '第 ' + (idx + 1) + ' 格';
+          btn.appendChild(img);
+        }
+        var num = document.createElement('span');
+        num.className = 'slot-num';
+        num.textContent = idx + 1;
+        btn.appendChild(num);
+
+        if (slot && isTransformAdjusted(slot.transform)) {
+          var dot = document.createElement('span');
+          dot.className = 'adjusted-dot';
+          dot.title = '已調整構圖位置';
+          btn.appendChild(dot);
+        }
+
+        btn.addEventListener('click', function () {
+          VB.Audio.playClick();
+          if (state.studioSwapSource !== null) {
+            if (state.studioSwapSource !== idx) {
+              var a = state.studioSwapSource;
+              swapSlots(a, idx);
+              state.studioEditSlot = idx;
+              state.studioSwapSource = null;
+              syncStudioControlsUI();
+              renderStudioPreview();
+              toast('已交換第 ' + (a + 1) + ' 格與第 ' + (idx + 1) + ' 格 ✨');
+            } else {
+              state.studioSwapSource = null;
+              syncStudioControlsUI();
+            }
+            return;
+          }
+          state.studioEditSlot = idx;
+          syncStudioControlsUI();
+        });
+
+        btn.addEventListener('dragstart', function (ev) {
+          if (!slot) { ev.preventDefault(); return; }
+          if (ev.dataTransfer) {
+            ev.dataTransfer.effectAllowed = 'move';
+            ev.dataTransfer.setData('text/plain', String(idx));
+          }
+          btn.classList.add('swap-source');
+        });
+        btn.addEventListener('dragend', function () {
+          btn.classList.remove('swap-source');
+          wrap.querySelectorAll('.drag-over').forEach(function (el) { el.classList.remove('drag-over'); });
+        });
+        btn.addEventListener('dragover', function (ev) {
+          ev.preventDefault();
+          btn.classList.add('drag-over');
+        });
+        btn.addEventListener('dragleave', function () {
+          btn.classList.remove('drag-over');
+        });
+        btn.addEventListener('drop', function (ev) {
+          ev.preventDefault();
+          btn.classList.remove('drag-over');
+          var from = ev.dataTransfer ? parseInt(ev.dataTransfer.getData('text/plain'), 10) : NaN;
+          if (!isNaN(from) && from !== idx) {
+            VB.Audio.playClick();
+            swapSlots(from, idx);
+            state.studioEditSlot = idx;
+            state.studioSwapSource = null;
+            syncStudioControlsUI();
+            renderStudioPreview();
+            toast('已交換第 ' + (from + 1) + ' 格與第 ' + (idx + 1) + ' 格 ✨');
+          }
+        });
+
+        wrap.appendChild(btn);
+      })(i);
+    }
+
+    var lbl = $('studio-active-slot-label');
+    if (lbl) lbl.textContent = '第 ' + (state.studioEditSlot + 1) + ' 格';
+    var prevBtn = $('btn-slot-move-prev');
+    var nextBtn = $('btn-slot-move-next');
+    if (prevBtn) prevBtn.disabled = state.studioEditSlot <= 0;
+    if (nextBtn) nextBtn.disabled = state.studioEditSlot >= total - 1;
+    var swapBtn = $('btn-studio-swap-toggle');
+    if (swapBtn) {
+      swapBtn.classList.toggle('active', state.studioSwapSource !== null);
+      swapBtn.textContent = state.studioSwapSource !== null ? '取消互換' : '⇄ 點兩格互換';
+    }
+  }
+
+  function attachCropStageEvents(stageEl, canvasEl, getSlotIdx, onUpdate, onCommit) {
+    if (!stageEl || !canvasEl) return;
+    var activePointers = {};
+    var lastPinchDist = null;
+    var lastPinchMid = null;
+
+    function pointerList() {
+      return Object.keys(activePointers).map(function (k) { return activePointers[k]; });
+    }
+
+    function applyClamped(slotIdx, tf, lockZoom) {
+      var slot = state.slots[slotIdx];
+      if (!slot || !slot.canvas) return;
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), tf, lockZoom);
+      if (onUpdate) onUpdate(slotIdx);
+    }
+
+    stageEl.addEventListener('pointerdown', function (ev) {
+      var slotIdx = getSlotIdx();
+      if (slotIdx === null || !state.slots[slotIdx]) return;
+      ev.preventDefault();
+      if (stageEl.setPointerCapture) {
+        try { stageEl.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+      activePointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+      stageEl.classList.add('dragging');
+      var pts = pointerList();
+      if (pts.length === 2) {
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        lastPinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      }
+    });
+
+    stageEl.addEventListener('pointermove', function (ev) {
+      if (!activePointers[ev.pointerId]) return;
+      var slotIdx = getSlotIdx();
+      var slot = state.slots[slotIdx];
+      if (!slot || !slot.canvas) return;
+      ev.preventDefault();
+
+      var prev = activePointers[ev.pointerId];
+      var dx = ev.clientX - prev.x;
+      var dy = ev.clientY - prev.y;
+      activePointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+
+      var rect = canvasEl.getBoundingClientRect();
+      var cw = Math.max(1, rect.width);
+      var ch = Math.max(1, rect.height);
+      var cur = ensureSlotTransform(slot);
+      var pts = pointerList();
+
+      if (pts.length === 2) {
+        var dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        var mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        var nextZ = cur.zoom || 1;
+        var nextX = cur.x || 0;
+        var nextY = cur.y || 0;
+        if (lastPinchDist && lastPinchDist > 8) {
+          nextZ = cur.zoom * (dist / lastPinchDist);
+        }
+        if (lastPinchMid) {
+          nextX += (mid.x - lastPinchMid.x) / cw;
+          nextY += (mid.y - lastPinchMid.y) / ch;
+        }
+        lastPinchDist = dist;
+        lastPinchMid = mid;
+        applyClamped(slotIdx, { x: nextX, y: nextY, zoom: nextZ }, true);
+      } else if (pts.length === 1) {
+        applyClamped(slotIdx, {
+          x: (cur.x || 0) + dx / cw,
+          y: (cur.y || 0) + dy / ch,
+          zoom: cur.zoom || 1,
+        }, false);
+      }
+    });
+
+    function endPointer(ev) {
+      if (!activePointers[ev.pointerId]) return;
+      delete activePointers[ev.pointerId];
+      var pts = pointerList();
+      if (pts.length < 2) {
+        lastPinchDist = null;
+        lastPinchMid = null;
+      }
+      if (pts.length === 0) {
+        stageEl.classList.remove('dragging');
+        var slotIdx = getSlotIdx();
+        if (slotIdx !== null && state.slots[slotIdx] && onCommit) onCommit(slotIdx);
+      }
+    }
+
+    stageEl.addEventListener('pointerup', endPointer);
+    stageEl.addEventListener('pointercancel', endPointer);
+
+    stageEl.addEventListener('wheel', function (ev) {
+      var slotIdx = getSlotIdx();
+      var slot = state.slots[slotIdx];
+      if (!slot || !slot.canvas) return;
+      ev.preventDefault();
+      var cur = ensureSlotTransform(slot);
+      var factor = ev.deltaY < 0 ? 1.08 : 0.92;
+      applyClamped(slotIdx, {
+        x: cur.x || 0,
+        y: cur.y || 0,
+        zoom: (cur.zoom || 1) * factor,
+      }, true);
+      if (onCommit) onCommit(slotIdx);
+    }, { passive: false });
   }
 
   function currentCardOpts() {
@@ -1232,6 +1575,7 @@
       grain: state.grain,
       bloom: state.bloom,
       beauty: currentBeautyOpts(),
+      slotTransforms: getSlotTransforms(),
     };
   }
 
@@ -1256,22 +1600,21 @@
         lastFrame = now;
         var phase = ((now % 2200) / 2200);
         var wave = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
+        var gradedAll = getProcessedSlots();
+        var baseTf = getSlotTransforms();
+        var liveTf = baseTf.slice();
         var frames = state.slots.map(function (slot, i) {
           if (!slot) return null;
           if (slot.motionFrames && slot.motionFrames.length > 1) {
             var fi = Math.min(slot.motionFrames.length - 1, Math.floor(wave * (slot.motionFrames.length - 1)));
             return VB.Filters.applyFilter(slot.motionFrames[fi], state.filterId, Math.round(state.grain * 0.5), state.bloom, currentBeautyOpts());
           }
-          // Subtle Ken Burns breathing fallback for static uploads
-          var kc = document.createElement('canvas');
-          kc.width = 320; kc.height = 240;
-          var kctx = kc.getContext('2d');
-          var zoom = 1 + wave * 0.045;
-          var dw = 320 * zoom, dh = 240 * zoom;
-          kctx.drawImage(slot.canvas, (320 - dw) / 2, (240 - dh) / 2, dw, dh);
-          return VB.Filters.applyFilter(kc, state.filterId, Math.round(state.grain * 0.4), state.bloom, currentBeautyOpts());
+          // Subtle Ken Burns breathing fallback that preserves user framing
+          var cur = baseTf[i] || defaultTransform();
+          liveTf[i] = { x: cur.x, y: cur.y, zoom: Math.min(2.5, (cur.zoom || 1) * (1 + wave * 0.04)) };
+          return gradedAll[i] || slot.canvas;
         });
-        VB.Composer.renderCard($('studio-preview-canvas'), frames, currentCardOpts());
+        VB.Composer.renderCard($('studio-preview-canvas'), frames, Object.assign({}, currentCardOpts(), { slotTransforms: liveTf }));
       }
       state.studioLiveRaf = requestAnimationFrame(step);
     }
@@ -1415,7 +1758,7 @@
         fillWithDemoPhotos();
       } else {
         var last = state.slots.find(Boolean);
-        for (var i = 0; i < state.slots.length; i++) if (!state.slots[i]) state.slots[i] = last;
+        for (var i = 0; i < state.slots.length; i++) if (!state.slots[i]) state.slots[i] = cloneSlot(last);
       }
       setScreen('printing');
     });
@@ -1487,23 +1830,119 @@
       syncBoothControls();
       toast('請按快門重拍第 ' + (state.retakeSingleSlot + 1) + ' 格');
     });
+    function openCropModal(slotIdx) {
+      if (slotIdx === null || !state.slots[slotIdx]) return;
+      state.modalCropSlot = slotIdx;
+      $('crop-modal-title').textContent = '調整第 ' + (slotIdx + 1) + ' 格位置';
+      syncCropSlidersUI(slotIdx, 'modal-');
+      renderCropViewport($('modal-crop-canvas'), slotIdx);
+      var m = $('crop-photo-modal');
+      m.classList.remove('hidden');
+      m.setAttribute('aria-hidden', 'false');
+    }
+    function closeCropModal() {
+      var m = $('crop-photo-modal');
+      m.classList.add('hidden');
+      m.setAttribute('aria-hidden', 'true');
+      if (state.modalCropSlot !== null && state.slots[state.modalCropSlot]) {
+        refreshSlotThumb(state.modalCropSlot);
+        renderFilmstripSlots();
+      }
+      state.modalCropSlot = null;
+    }
+    $('btn-slot-crop').addEventListener('click', function () {
+      if (state.selectedPopoverSlot === null) return;
+      VB.Audio.playClick();
+      $('slot-popover').classList.add('hidden');
+      openCropModal(state.selectedPopoverSlot);
+    });
+    $('btn-close-crop-modal').addEventListener('click', closeCropModal);
+    $('btn-modal-crop-done').addEventListener('click', function () {
+      VB.Audio.playClick();
+      closeCropModal();
+      toast('已更新相片構圖位置 ✨');
+    });
+    $('crop-photo-modal').addEventListener('click', function (ev) {
+      if (ev.target === this) closeCropModal();
+    });
+    $('btn-modal-crop-reset').addEventListener('click', function () {
+      if (state.modalCropSlot === null || !state.slots[state.modalCropSlot]) return;
+      VB.Audio.playClick();
+      state.slots[state.modalCropSlot].transform = defaultTransform();
+      syncCropSlidersUI(state.modalCropSlot, 'modal-');
+      renderCropViewport($('modal-crop-canvas'), state.modalCropSlot);
+      refreshSlotThumb(state.modalCropSlot);
+      renderFilmstripSlots();
+    });
+    attachCropStageEvents(
+      $('modal-crop-stage'),
+      $('modal-crop-canvas'),
+      function () { return state.modalCropSlot; },
+      function (slotIdx) {
+        syncCropSlidersUI(slotIdx, 'modal-');
+        renderCropViewport($('modal-crop-canvas'), slotIdx);
+      },
+      function (slotIdx) {
+        refreshSlotThumb(slotIdx);
+        renderFilmstripSlots();
+      }
+    );
+    $('modal-slider-crop-zoom').addEventListener('input', function () {
+      if (state.modalCropSlot === null || !state.slots[state.modalCropSlot]) return;
+      var slot = state.slots[state.modalCropSlot];
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: cur.x, y: cur.y, zoom: Number(this.value) / 100,
+      }, true);
+      syncCropSlidersUI(state.modalCropSlot, 'modal-');
+      renderCropViewport($('modal-crop-canvas'), state.modalCropSlot);
+      refreshSlotThumb(state.modalCropSlot);
+    });
+    $('modal-slider-crop-x').addEventListener('input', function () {
+      if (state.modalCropSlot === null || !state.slots[state.modalCropSlot]) return;
+      var slot = state.slots[state.modalCropSlot];
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: Number(this.value) / 100, y: cur.y, zoom: cur.zoom,
+      }, false);
+      syncCropSlidersUI(state.modalCropSlot, 'modal-');
+      renderCropViewport($('modal-crop-canvas'), state.modalCropSlot);
+      refreshSlotThumb(state.modalCropSlot);
+    });
+    $('modal-slider-crop-y').addEventListener('input', function () {
+      if (state.modalCropSlot === null || !state.slots[state.modalCropSlot]) return;
+      var slot = state.slots[state.modalCropSlot];
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: cur.x, y: Number(this.value) / 100, zoom: cur.zoom,
+      }, false);
+      syncCropSlidersUI(state.modalCropSlot, 'modal-');
+      renderCropViewport($('modal-crop-canvas'), state.modalCropSlot);
+      refreshSlotThumb(state.modalCropSlot);
+    });
+
     $('btn-slot-replace').addEventListener('click', function () {
+      state.uploadTargetSlot = state.selectedPopoverSlot;
       $('single-upload-input').click();
     });
     $('single-upload-input').addEventListener('change', function (e) {
       var f = e.target.files[0];
-      if (!f || state.selectedPopoverSlot === null) return;
+      var targetIdx = state.uploadTargetSlot !== null ? state.uploadTargetSlot : state.selectedPopoverSlot;
+      if (!f || targetIdx === null) return;
       var reader = new FileReader();
       reader.onload = function (ev) {
         var img = new Image();
         img.onload = function () {
-          var c = document.createElement('canvas');
-          c.width = 640; c.height = 480;
-          c.getContext('2d').drawImage(img, 0, 0, 640, 480);
-          captureIntoSlot(state.selectedPopoverSlot, c, null);
+          var c = imageToSourceCanvas(img, 960);
+          captureIntoSlot(targetIdx, c, null);
           renderFilmstripSlots();
           $('slot-popover').classList.add('hidden');
-          toast('已替換第 ' + (state.selectedPopoverSlot + 1) + ' 格相片');
+          if (state.screen === 'studio') {
+            state.studioEditSlot = targetIdx;
+            syncStudioControlsUI();
+            renderStudioPreview();
+          }
+          toast('已替換第 ' + (targetIdx + 1) + ' 格相片');
         };
         img.src = ev.target.result;
       };
@@ -1516,6 +1955,122 @@
       $('slot-popover').classList.add('hidden');
       renderFilmstripSlots();
       toast('請點選另一格以交換順序');
+    });
+
+    // Studio Photo Position, Zoom & Reorder Controls
+    $('btn-slot-move-prev').addEventListener('click', function () {
+      var i = state.studioEditSlot;
+      if (i <= 0) return;
+      VB.Audio.playClick();
+      swapSlots(i, i - 1);
+      state.studioEditSlot = i - 1;
+      state.studioSwapSource = null;
+      syncStudioControlsUI();
+      renderStudioPreview();
+    });
+    $('btn-slot-move-next').addEventListener('click', function () {
+      var i = state.studioEditSlot;
+      if (i >= requiredSlots() - 1) return;
+      VB.Audio.playClick();
+      swapSlots(i, i + 1);
+      state.studioEditSlot = i + 1;
+      state.studioSwapSource = null;
+      syncStudioControlsUI();
+      renderStudioPreview();
+    });
+    $('btn-studio-swap-toggle').addEventListener('click', function () {
+      VB.Audio.playClick();
+      if (state.studioSwapSource !== null) {
+        state.studioSwapSource = null;
+      } else {
+        state.studioSwapSource = state.studioEditSlot;
+        toast('請點選另一格相片以交換順序');
+      }
+      renderStudioSlotStrip();
+    });
+    $('btn-studio-replace-slot').addEventListener('click', function () {
+      VB.Audio.playClick();
+      state.uploadTargetSlot = state.studioEditSlot;
+      $('single-upload-input').click();
+    });
+    attachCropStageEvents(
+      $('studio-crop-stage'),
+      $('studio-crop-canvas'),
+      function () { return state.studioEditSlot; },
+      function (slotIdx) {
+        syncCropSlidersUI(slotIdx, '');
+        renderCropViewport($('studio-crop-canvas'), slotIdx);
+        renderStudioPreview();
+      },
+      function (slotIdx) {
+        refreshSlotThumb(slotIdx);
+        renderStudioSlotStrip();
+        renderStudioPreview();
+      }
+    );
+    $('slider-crop-zoom').addEventListener('input', function () {
+      var idx = state.studioEditSlot;
+      var slot = state.slots[idx];
+      if (!slot || !slot.canvas) return;
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: cur.x, y: cur.y, zoom: Number(this.value) / 100,
+      }, true);
+      syncCropSlidersUI(idx, '');
+      renderCropViewport($('studio-crop-canvas'), idx);
+      renderStudioPreview();
+      refreshSlotThumb(idx);
+      renderStudioSlotStrip();
+    });
+    $('slider-crop-x').addEventListener('input', function () {
+      var idx = state.studioEditSlot;
+      var slot = state.slots[idx];
+      if (!slot || !slot.canvas) return;
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: Number(this.value) / 100, y: cur.y, zoom: cur.zoom,
+      }, false);
+      syncCropSlidersUI(idx, '');
+      renderCropViewport($('studio-crop-canvas'), idx);
+      renderStudioPreview();
+      refreshSlotThumb(idx);
+      renderStudioSlotStrip();
+    });
+    $('slider-crop-y').addEventListener('input', function () {
+      var idx = state.studioEditSlot;
+      var slot = state.slots[idx];
+      if (!slot || !slot.canvas) return;
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: cur.x, y: Number(this.value) / 100, zoom: cur.zoom,
+      }, false);
+      syncCropSlidersUI(idx, '');
+      renderCropViewport($('studio-crop-canvas'), idx);
+      renderStudioPreview();
+      refreshSlotThumb(idx);
+      renderStudioSlotStrip();
+    });
+    $('btn-crop-reset-one').addEventListener('click', function () {
+      var idx = state.studioEditSlot;
+      var slot = state.slots[idx];
+      if (!slot) return;
+      VB.Audio.playClick();
+      slot.transform = defaultTransform();
+      refreshSlotThumb(idx);
+      syncStudioControlsUI();
+      renderStudioPreview();
+      toast('已重置第 ' + (idx + 1) + ' 格構圖位置');
+    });
+    $('btn-crop-reset-all').addEventListener('click', function () {
+      VB.Audio.playClick();
+      state.slots.forEach(function (slot, i) {
+        if (!slot) return;
+        slot.transform = defaultTransform();
+        refreshSlotThumb(i);
+      });
+      syncStudioControlsUI();
+      renderStudioPreview();
+      toast('已重置所有相格構圖位置');
     });
 
     // Printing skip
@@ -1574,12 +2129,14 @@
       state.grain = Number(this.value);
       $('val-grain').textContent = state.grain + '%';
       invalidateCache();
+      renderCropViewport($('studio-crop-canvas'), state.studioEditSlot);
       renderStudioPreview();
     });
     $('slider-bloom').addEventListener('input', function () {
       state.bloom = Number(this.value);
       $('val-bloom').textContent = state.bloom + '%';
       invalidateCache();
+      renderCropViewport($('studio-crop-canvas'), state.studioEditSlot);
       renderStudioPreview();
     });
     $('btn-toggle-timestamp').addEventListener('click', function () {

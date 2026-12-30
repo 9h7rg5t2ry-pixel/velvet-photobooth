@@ -14,20 +14,57 @@
     return list[0];
   }
 
-  function drawCoverImage(ctx, img, dx, dy, dw, dh) {
+  function clampVal(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function clampTransform(img, cellAspect, tf, lockZoom) {
+    var iw = (img && (img.videoWidth || img.naturalWidth || img.width)) || 1;
+    var ih = (img && (img.videoHeight || img.naturalHeight || img.height)) || 1;
+    var dw = cellAspect || (4 / 3);
+    var dh = 1;
+    var baseScale = Math.max(dw / iw, dh / ih);
+
+    var rawX = (tf && typeof tf.x === 'number') ? tf.x : 0;
+    var rawY = (tf && typeof tf.y === 'number') ? tf.y : 0;
+    var rawZ = (tf && typeof tf.zoom === 'number') ? tf.zoom : 1;
+
+    if (lockZoom) {
+      var z = clampVal(rawZ, 1, 2.5);
+      var maxFreeX = Math.max(0, (iw * baseScale * z - dw) / (2 * dw));
+      var maxFreeY = Math.max(0, (ih * baseScale * z - dh) / (2 * dh));
+      return {
+        x: clampVal(rawX, -maxFreeX, maxFreeX),
+        y: clampVal(rawY, -maxFreeY, maxFreeY),
+        zoom: z,
+      };
+    }
+
+    var maxFreeXAtMax = Math.max(0, (iw * baseScale * 2.5 - dw) / (2 * dw));
+    var maxFreeYAtMax = Math.max(0, (ih * baseScale * 2.5 - dh) / (2 * dh));
+    var x = clampVal(rawX, -Math.min(0.65, maxFreeXAtMax), Math.min(0.65, maxFreeXAtMax));
+    var y = clampVal(rawY, -Math.min(0.65, maxFreeYAtMax), Math.min(0.65, maxFreeYAtMax));
+    var minZoomX = (dw * (1 + 2 * Math.abs(x))) / (iw * baseScale);
+    var minZoomY = (dh * (1 + 2 * Math.abs(y))) / (ih * baseScale);
+    var effZ = Math.min(2.5, Math.max(1, rawZ, minZoomX, minZoomY));
+    return { x: x, y: y, zoom: effZ };
+  }
+
+  function drawCoverImage(ctx, img, dx, dy, dw, dh, transform) {
     var iw = img.videoWidth || img.naturalWidth || img.width || 1;
     var ih = img.videoHeight || img.naturalHeight || img.height || 1;
-    var ir = iw / ih;
-    var dr = dw / dh;
-    var sx = 0, sy = 0, sw = iw, sh = ih;
-    if (ir > dr) {
-      sw = ih * dr;
-      sx = (iw - sw) / 2;
-    } else {
-      sh = iw / dr;
-      sy = (ih - sh) / 2;
-    }
-    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    var baseScale = Math.max(dw / iw, dh / ih);
+    var tx = clampVal((transform && typeof transform.x === 'number') ? transform.x : 0, -0.65, 0.65);
+    var ty = clampVal((transform && typeof transform.y === 'number') ? transform.y : 0, -0.65, 0.65);
+    var tz = clampVal((transform && typeof transform.zoom === 'number') ? transform.zoom : 1, 1, 2.5);
+    var minZoomX = (dw * (1 + 2 * Math.abs(tx))) / (iw * baseScale);
+    var minZoomY = (dh * (1 + 2 * Math.abs(ty))) / (ih * baseScale);
+    var effZ = Math.max(tz, minZoomX, minZoomY);
+    var rw = iw * baseScale * effZ;
+    var rh = ih * baseScale * effZ;
+    var drawX = dx + (dw - rw) / 2 + tx * dw;
+    var drawY = dy + (dh - rh) / 2 + ty * dh;
+    ctx.drawImage(img, 0, 0, iw, ih, drawX, drawY, rw, rh);
   }
 
   function drawRoundRect(ctx, x, y, w, h, r) {
@@ -117,7 +154,8 @@
 
       var src = photoCanvases[i];
       if (src) {
-        drawCoverImage(ctx, src, x, y, cellW, cellH);
+        var tf = (opts.transforms && opts.transforms[i]) || null;
+        drawCoverImage(ctx, src, x, y, cellW, cellH, tf);
       } else {
         ctx.fillStyle = '#E5DFD6';
         ctx.fillRect(x, y, cellW, cellH);
@@ -180,9 +218,11 @@
 
     var isGrid = opts.layoutMode === 'grid4';
     var useBoth = !isGrid && opts.layoutMode === 'dual8' && opts.stripSelection === 'both';
+    var allTf = opts.slotTransforms || [];
 
     if (ratio === 'strip') {
       var singleIdx = opts.stripSelection === 'strip2' ? processedPhotos.slice(4, 8) : processedPhotos.slice(0, 4);
+      var singleTf = opts.stripSelection === 'strip2' ? allTf.slice(4, 8) : allTf.slice(0, 4);
       var soloStrip = renderStripCanvas(singleIdx, {
         frameId: opts.frameId,
         fontId: opts.fontId,
@@ -191,6 +231,7 @@
         note: opts.note,
         timestamp: opts.timestamp,
         stripOffset: opts.stripSelection === 'strip2' ? 4 : 0,
+        transforms: singleTf,
       });
       targetCanvas.width = soloStrip.width * 2;
       targetCanvas.height = soloStrip.height * 2;
@@ -231,6 +272,7 @@
         note: opts.note,
         timestamp: opts.timestamp,
         stripOffset: 0,
+        transforms: allTf.slice(0, 4),
       });
       var s2 = renderStripCanvas(processedPhotos.slice(4, 8), {
         frameId: opts.frameId,
@@ -240,6 +282,7 @@
         note: opts.note,
         timestamp: opts.timestamp,
         stripOffset: 4,
+        transforms: allTf.slice(4, 8),
       });
 
       var maxStripW = ratio === '9:16' ? 426 : 396;
@@ -283,6 +326,9 @@
       var slice = !isGrid && opts.stripSelection === 'strip2'
         ? processedPhotos.slice(4, 8)
         : processedPhotos.slice(0, 4);
+      var sliceTf = !isGrid && opts.stripSelection === 'strip2'
+        ? allTf.slice(4, 8)
+        : allTf.slice(0, 4);
       var stCanvas = renderStripCanvas(slice, {
         frameId: opts.frameId,
         fontId: opts.fontId,
@@ -291,6 +337,7 @@
         note: opts.note,
         timestamp: opts.timestamp,
         stripOffset: opts.stripSelection === 'strip2' ? 4 : 0,
+        transforms: sliceTf,
       });
 
       var maxW = isGrid ? (ratio === '9:16' ? 840 : 800) : (ratio === '9:16' ? 540 : 480);
@@ -480,7 +527,13 @@
           }
           return window.VB.Filters.applyFilter(slot.canvas, opts.filterId, opts.grain, opts.bloom, opts.beauty);
         });
-        renderCard(recCanvas, graded, renderOpts);
+        var baseTransforms = opts.slotTransforms || slots.map(function (s) { return (s && s.transform) || { x: 0, y: 0, zoom: 1 }; });
+        var frameTransforms = slots.map(function (slot, sIdx) {
+          var base = baseTransforms[sIdx] || { x: 0, y: 0, zoom: 1 };
+          if (slot && slot.motionFrames && slot.motionFrames.length > 0) return base;
+          return { x: base.x || 0, y: base.y || 0, zoom: Math.min(2.5, (base.zoom || 1) * (1 + wave * 0.04)) };
+        });
+        renderCard(recCanvas, graded, Object.assign({}, renderOpts, { slotTransforms: frameTransforms }));
         if (onProgress) onProgress(Math.round(((idx + 1) / totalFrames) * 100));
         idx++;
         if (idx < totalFrames) {
@@ -494,6 +547,8 @@
   }
 
   window.VB.Composer = {
+    drawCoverImage: drawCoverImage,
+    clampTransform: clampTransform,
     renderStripCanvas: renderStripCanvas,
     renderCard: renderCard,
     renderCardBlob: renderCardBlob,
