@@ -8,7 +8,7 @@
     themeId: 'midnight-2027',
     layoutMode: 'dual8', // dual8 | single4 | grid4
     posePackId: 'nye-2027',
-    filterId: 'ilford-bw',
+    filterId: 'seoul-soft',
     beautyPreset: 'natural',
     beautySmooth: 48,
     beautyTone: 36,

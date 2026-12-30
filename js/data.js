@@ -34,7 +34,7 @@
       defaultCardPaper: 'fair-isle-midnight',
       defaultTitle: 'Happy New Year 2027',
       defaultNote: '2026.12.31 → 2027.01.01 · 第一張合照',
-      defaultFilter: 'ilford-bw',
+      defaultFilter: 'seoul-soft',
       defaultFrame: 'cream-classic',
       defaultPosePack: 'nye-2027',
       accent: '#C99E4E',
@@ -66,7 +66,7 @@
       defaultCardPaper: 'fair-isle-xmas',
       defaultTitle: 'Merry Christmas',
       defaultNote: '2026.12.25 · 暖冬拍貼紀念',
-      defaultFilter: 'ilford-bw',
+      defaultFilter: 'seoul-soft',
       defaultFrame: 'white-classic',
       defaultPosePack: 'playful-love',
       accent: '#8B1E24',
@@ -255,12 +255,12 @@
   ];
 
   window.VB.FILTERS = [
-    { id: 'ilford-bw', label: '經典銀鹽黑白', short: '黑白', desc: '高反差銀鹽質感', swatch: 'linear-gradient(135deg, #2B2B2E, #CFCFD4)' },
     { id: 'seoul-soft', label: '奶油柔膚原色', short: '柔膚', desc: '韓系透亮自然肌', swatch: 'linear-gradient(135deg, #F5D6C6, #FFF5EE)' },
     { id: 'fuji-airy', label: '富士清透日系', short: '富士', desc: '空氣感青綠柔光', swatch: 'linear-gradient(135deg, #B8DCD8, #F2F7F4)' },
     { id: 'kodak-gold', label: '柯達暖金復古', short: '柯達', desc: '懷舊暖陽金黃調', swatch: 'linear-gradient(135deg, #D99B52, #F6E0B5)' },
     { id: 'y2k-ccd', label: '千禧閃光 CCD', short: 'CCD', desc: '冷白直閃千禧感', swatch: 'linear-gradient(135deg, #8FA8D6, #EEF4FF)' },
     { id: 'velvet-warm', label: '午夜微醺緋紅', short: '微醺', desc: '浪漫玫瑰暖棕調', swatch: 'linear-gradient(135deg, #A84A5C, #F3D5D8)' },
+    { id: 'ilford-bw', label: '經典銀鹽黑白', short: '黑白', desc: '高反差銀鹽質感', swatch: 'linear-gradient(135deg, #2B2B2E, #CFCFD4)' },
   ];
 
   window.VB.BEAUTY_PRESETS = [
