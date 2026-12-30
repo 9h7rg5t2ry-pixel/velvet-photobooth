@@ -15,8 +15,8 @@
   }
 
   function drawCoverImage(ctx, img, dx, dy, dw, dh) {
-    var iw = img.width || 1;
-    var ih = img.height || 1;
+    var iw = img.videoWidth || img.naturalWidth || img.width || 1;
+    var ih = img.videoHeight || img.naturalHeight || img.height || 1;
     var ir = iw / ih;
     var dr = dw / dh;
     var sx = 0, sy = 0, sw = iw, sh = ih;

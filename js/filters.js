@@ -233,8 +233,10 @@
 
   /* Upper-biased aspect-preserving cover draw with optional flip */
   function drawRealCover(ctx, img, dx, dy, dw, dh, zoom, panX, flipX) {
-    var iw = img.naturalWidth || img.width || 1;
-    var ih = img.naturalHeight || img.height || 1;
+    var isVideo = typeof img.videoWidth === 'number' && img.videoWidth > 0;
+    var iw = (isVideo ? img.videoWidth : 0) || img.naturalWidth || img.width || 0;
+    var ih = (isVideo ? img.videoHeight : 0) || img.naturalHeight || img.height || 0;
+    if (!iw || !ih) return false;
     var z = zoom || 1;
     var ir = iw / ih;
     var dr = dw / dh;
@@ -246,8 +248,9 @@
     }
     sw = sw / z;
     sh = sh / z;
+    var yBias = isVideo ? 0.5 : 0.22;
     var sx = Math.max(0, Math.min(iw - sw, (iw - sw) * 0.5 + (panX || 0)));
-    var sy = Math.max(0, Math.min(ih - sh, (ih - sh) * 0.22));
+    var sy = Math.max(0, Math.min(ih - sh, (ih - sh) * yBias));
     if (flipX) {
       ctx.save();
       ctx.translate(dx + dw, dy);
@@ -257,6 +260,7 @@
     } else {
       ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
     }
+    return true;
   }
 
   /* Renders strictly consistent real human studio portraits */

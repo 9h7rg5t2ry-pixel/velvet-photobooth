@@ -263,6 +263,13 @@
         }
         state.stream = stream;
         state.usingDemoCam = false;
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+        video.onloadedmetadata = function () {
+          video.play().catch(function () {});
+        };
         video.srcObject = stream;
         video.play().catch(function () {});
         statusEl.textContent = '● 鏡頭已連線';
@@ -292,6 +299,11 @@
       state.stream.getTracks().forEach(function (t) { t.stop(); });
       state.stream = null;
     }
+    var v = $('webcam-video');
+    if (v) {
+      v.onloadedmetadata = null;
+      v.srcObject = null;
+    }
     $('bezel-rec-led').classList.remove('live');
   }
 
@@ -306,8 +318,18 @@
     var ctx = targetCanvas.getContext('2d');
     var video = $('webcam-video');
 
-    if (!state.usingDemoCam && video.readyState >= 2) {
-      VB.Filters.drawRealCover(ctx, video, 0, 0, w, h, 1, 0, state.mirror);
+    if (!state.usingDemoCam) {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        VB.Filters.drawRealCover(ctx, video, 0, 0, w, h, 1, 0, state.mirror);
+      } else {
+        ctx.fillStyle = '#1A1716';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(245, 239, 228, 0.72)';
+        ctx.font = "500 14px 'Noto Sans TC', -apple-system, sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('正在連接鏡頭畫面…', w / 2, h / 2);
+      }
     } else {
       VB.Filters.renderDemoPortrait(targetCanvas, state.activeSlot, timeSec);
     }
@@ -739,7 +761,7 @@
   function captureIntoSlot(idx, customCanvas, customMotion) {
     var src = customCanvas || (function () {
       var c = document.createElement('canvas');
-      c.width = 480; c.height = 360;
+      c.width = 720; c.height = 540;
       drawCurrentRawFrame(c, (performance.now() - state.demoStartTime) / 1000);
       return c;
     })();
