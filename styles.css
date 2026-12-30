@@ -2180,6 +2180,8 @@ html, body {
 
 .studio-crop-stage {
   position: relative;
+  width: fit-content;
+  max-width: 100%;
   border-radius: 12px;
   overflow: hidden;
   background: #1B1715;
@@ -2188,7 +2190,7 @@ html, body {
   cursor: grab;
   -webkit-user-select: none;
   user-select: none;
-  margin: 8px 0 10px;
+  margin: 8px auto 10px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -2200,11 +2202,10 @@ html, body {
 #studio-crop-canvas,
 #modal-crop-canvas {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   height: auto;
   max-height: 220px;
-  object-fit: contain;
-  margin: 0 auto;
   pointer-events: none;
 }
 .crop-grid-overlay {
