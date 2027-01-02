@@ -28,15 +28,22 @@
     var rawX = (tf && typeof tf.x === 'number') ? tf.x : 0;
     var rawY = (tf && typeof tf.y === 'number') ? tf.y : 0;
     var rawZ = (tf && typeof tf.zoom === 'number') ? tf.zoom : 1;
+    var flipX = !!(tf && tf.flipX);
+    var rotDeg = clampVal((tf && typeof tf.rotDeg === 'number') ? tf.rotDeg : 0, -15, 15);
+    var rad = Math.abs((rotDeg * Math.PI) / 180);
+    var rotScale = Math.cos(rad) + Math.sin(rad) * Math.max(dw / dh, dh / dw);
 
     if (lockZoom) {
       var z = clampVal(rawZ, 1, 2.5);
-      var maxFreeX = Math.max(0, (iw * baseScale * z - dw) / (2 * dw));
-      var maxFreeY = Math.max(0, (ih * baseScale * z - dh) / (2 * dh));
+      var effZLock = z * rotScale;
+      var maxFreeX = Math.max(0, (iw * baseScale * effZLock - dw * rotScale) / (2 * dw));
+      var maxFreeY = Math.max(0, (ih * baseScale * effZLock - dh * rotScale) / (2 * dh));
       return {
         x: clampVal(rawX, -maxFreeX, maxFreeX),
         y: clampVal(rawY, -maxFreeY, maxFreeY),
         zoom: z,
+        flipX: flipX,
+        rotDeg: rotDeg,
       };
     }
 
@@ -47,7 +54,7 @@
     var minZoomX = (dw * (1 + 2 * Math.abs(x))) / (iw * baseScale);
     var minZoomY = (dh * (1 + 2 * Math.abs(y))) / (ih * baseScale);
     var effZ = Math.min(2.5, Math.max(1, rawZ, minZoomX, minZoomY));
-    return { x: x, y: y, zoom: effZ };
+    return { x: x, y: y, zoom: effZ, flipX: flipX, rotDeg: rotDeg };
   }
 
   function drawCoverImage(ctx, img, dx, dy, dw, dh, transform) {
@@ -57,14 +64,33 @@
     var tx = clampVal((transform && typeof transform.x === 'number') ? transform.x : 0, -0.65, 0.65);
     var ty = clampVal((transform && typeof transform.y === 'number') ? transform.y : 0, -0.65, 0.65);
     var tz = clampVal((transform && typeof transform.zoom === 'number') ? transform.zoom : 1, 1, 2.5);
+    var flipX = !!(transform && transform.flipX);
+    var rotDeg = clampVal((transform && typeof transform.rotDeg === 'number') ? transform.rotDeg : 0, -15, 15);
+    var rad = (rotDeg * Math.PI) / 180;
+    var absRad = Math.abs(rad);
+    var rotScale = Math.cos(absRad) + Math.sin(absRad) * Math.max(dw / dh, dh / dw);
+
     var minZoomX = (dw * (1 + 2 * Math.abs(tx))) / (iw * baseScale);
     var minZoomY = (dh * (1 + 2 * Math.abs(ty))) / (ih * baseScale);
-    var effZ = Math.max(tz, minZoomX, minZoomY);
+    var effZ = Math.max(tz, minZoomX, minZoomY) * rotScale;
     var rw = iw * baseScale * effZ;
     var rh = ih * baseScale * effZ;
-    var drawX = dx + (dw - rw) / 2 + tx * dw;
-    var drawY = dy + (dh - rh) / 2 + ty * dh;
-    ctx.drawImage(img, 0, 0, iw, ih, drawX, drawY, rw, rh);
+
+    if (!flipX && Math.abs(rotDeg) < 0.05) {
+      var drawX = dx + (dw - rw) / 2 + tx * dw;
+      var drawY = dy + (dh - rh) / 2 + ty * dh;
+      ctx.drawImage(img, 0, 0, iw, ih, drawX, drawY, rw, rh);
+      return;
+    }
+
+    ctx.save();
+    ctx.translate(dx + dw / 2, dy + dh / 2);
+    if (Math.abs(rotDeg) >= 0.05) ctx.rotate(rad);
+    if (flipX) ctx.scale(-1, 1);
+    var ox = -rw / 2 + (flipX ? -tx : tx) * dw;
+    var oy = -rh / 2 + ty * dh;
+    ctx.drawImage(img, 0, 0, iw, ih, ox, oy, rw, rh);
+    ctx.restore();
   }
 
   function drawRoundRect(ctx, x, y, w, h, r) {
@@ -230,6 +256,7 @@
         title: opts.title,
         note: opts.note,
         timestamp: opts.timestamp,
+        timestampText: opts.timestampText,
         stripOffset: opts.stripSelection === 'strip2' ? 4 : 0,
         transforms: singleTf,
       });
@@ -237,18 +264,26 @@
       targetCanvas.height = soloStrip.height * 2;
       var sctx = targetCanvas.getContext('2d');
       sctx.drawImage(soloStrip, 0, 0, targetCanvas.width, targetCanvas.height);
-      if (window.VB.Stickers && opts.stickers && opts.stickers.length) {
-        window.VB.Stickers.drawCardStickers(sctx, targetCanvas.width, targetCanvas.height, opts.stickers, [{
-          cx: targetCanvas.width / 2,
-          cy: targetCanvas.height / 2,
-          top: 0,
-          bottom: targetCanvas.height,
-          left: 0,
-          right: targetCanvas.width,
-          width: targetCanvas.width,
-          height: targetCanvas.height,
-          rot: 0,
-        }]);
+      if (window.VB.Stickers) {
+        if (opts.stickers && opts.stickers.length) {
+          window.VB.Stickers.drawCardStickers(sctx, targetCanvas.width, targetCanvas.height, opts.stickers, [{
+            cx: targetCanvas.width / 2,
+            cy: targetCanvas.height / 2,
+            top: 0,
+            bottom: targetCanvas.height,
+            left: 0,
+            right: targetCanvas.width,
+            width: targetCanvas.width,
+            height: targetCanvas.height,
+            rot: 0,
+          }]);
+        }
+        if (opts.doodleStrokes && opts.doodleStrokes.length) {
+          window.VB.Stickers.drawDoodleStrokes(sctx, targetCanvas.width, targetCanvas.height, opts.doodleStrokes);
+        }
+        if (opts.placedStickers && opts.placedStickers.length) {
+          window.VB.Stickers.drawPlacedStickers(sctx, targetCanvas.width, targetCanvas.height, opts.placedStickers, opts.selectedStickerUid);
+        }
       }
       return targetCanvas;
     }
@@ -271,6 +306,7 @@
         title: opts.title,
         note: opts.note,
         timestamp: opts.timestamp,
+        timestampText: opts.timestampText,
         stripOffset: 0,
         transforms: allTf.slice(0, 4),
       });
@@ -281,6 +317,7 @@
         title: opts.title,
         note: opts.note,
         timestamp: opts.timestamp,
+        timestampText: opts.timestampText,
         stripOffset: 4,
         transforms: allTf.slice(4, 8),
       });
@@ -336,6 +373,7 @@
         title: opts.title,
         note: opts.note,
         timestamp: opts.timestamp,
+        timestampText: opts.timestampText,
         stripOffset: opts.stripSelection === 'strip2' ? 4 : 0,
         transforms: sliceTf,
       });
@@ -368,8 +406,100 @@
 
     if (window.VB.Stickers) {
       window.VB.Stickers.drawCardStickers(ctx, w, h, opts.stickers, stripBounds);
+      if (opts.doodleStrokes && opts.doodleStrokes.length) {
+        window.VB.Stickers.drawDoodleStrokes(ctx, w, h, opts.doodleStrokes);
+      }
+      if (opts.placedStickers && opts.placedStickers.length) {
+        window.VB.Stickers.drawPlacedStickers(ctx, w, h, opts.placedStickers, opts.selectedStickerUid);
+      }
     }
     return targetCanvas;
+  }
+
+  /* 4x6" Photo Lab Print Sheet (1200×1800 px @ 300 DPI): two 2×6" strips side-by-side with cut line */
+  function renderPrintSheet4x6(processedPhotos, opts) {
+    var sheet = document.createElement('canvas');
+    sheet.width = 1200;
+    sheet.height = 1800;
+    var ctx = sheet.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, 1200, 1800);
+
+    var isDual = opts.layoutMode === 'dual8' && processedPhotos.length >= 8;
+    var allTf = opts.slotTransforms || [];
+
+    var s1 = renderStripCanvas(processedPhotos.slice(0, 4), {
+      frameId: opts.frameId,
+      fontId: opts.fontId,
+      layoutMode: 'single4',
+      title: opts.title,
+      note: opts.note,
+      timestamp: opts.timestamp,
+      timestampText: opts.timestampText,
+      stripOffset: 0,
+      transforms: allTf.slice(0, 4),
+    });
+    var s2 = isDual
+      ? renderStripCanvas(processedPhotos.slice(4, 8), {
+        frameId: opts.frameId,
+        fontId: opts.fontId,
+        layoutMode: 'single4',
+        title: opts.title,
+        note: opts.note,
+        timestamp: opts.timestamp,
+        timestampText: opts.timestampText,
+        stripOffset: 4,
+        transforms: allTf.slice(4, 8),
+      })
+      : s1;
+
+    var maxW = 540;
+    var maxH = 1680;
+    var sc = Math.min(maxW / s1.width, maxH / s1.height);
+    var dw = s1.width * sc;
+    var dh = s1.height * sc;
+    var dy = (1800 - dh) / 2;
+
+    ctx.drawImage(s1, (600 - dw) / 2, dy, dw, dh);
+    ctx.drawImage(s2, 600 + (600 - dw) / 2, dy, dw, dh);
+
+    // Subtle center cut guide for trimming into two 2x6 strips
+    ctx.save();
+    ctx.strokeStyle = 'rgba(130, 130, 130, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([12, 12]);
+    ctx.beginPath();
+    ctx.moveTo(600, 24);
+    ctx.lineTo(600, 1776);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(120, 120, 120, 0.55)';
+    ctx.font = "500 18px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.textAlign = 'center';
+    ctx.fillText('4×6" PRINT SHEET · CUT ALONG CENTER LINE', 600, 1772);
+    return sheet;
+  }
+
+  function exportPrint4x6(processedPhotos, opts) {
+    return new Promise(function (resolve, reject) {
+      var sheet = renderPrintSheet4x6(processedPhotos, opts);
+      var stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      var filename = 'velvet-booth-4x6-' + stamp + '.png';
+      function finish(blob) {
+        if (!blob) { reject(new Error('無法產生沖印檔')); return; }
+        downloadBlob(blob, filename);
+        resolve({ blob: blob, filename: filename });
+      }
+      if (sheet.toBlob) {
+        sheet.toBlob(function (b) {
+          if (b) finish(b);
+          else { try { finish(dataUrlToBlob(sheet.toDataURL('image/png'))); } catch (err) { reject(err); } }
+        }, 'image/png');
+      } else {
+        try { finish(dataUrlToBlob(sheet.toDataURL('image/png'))); } catch (err) { reject(err); }
+      }
+    });
   }
 
   function downloadBlob(blob, filename) {
@@ -508,9 +638,27 @@
         var blob = new Blob(chunks, { type: finalMime });
         var stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         var filename = 'velvet-booth-live-' + stamp + '.' + ext;
-        downloadBlob(blob, filename);
-        resolve({ blob: blob, filename: filename, ext: ext });
+        var file = null;
+        try {
+          file = new File([blob], filename, { type: finalMime });
+        } catch (e) {
+          file = null;
+        }
+        if (!opts.deferDownload) {
+          downloadBlob(blob, filename);
+        }
+        resolve({ blob: blob, file: file, filename: filename, ext: ext });
       };
+
+      // Pre-cache graded static & motion frames so boomerang export is ~3x faster
+      var staticGradedCache = {};
+      var motionGradedCache = {};
+      slots.forEach(function (slot, sIdx) {
+        if (!slot) return;
+        if (!slot.motionFrames || slot.motionFrames.length === 0) {
+          staticGradedCache[sIdx] = window.VB.Filters.applyFilter(slot.canvas, opts.filterId, opts.grain, opts.bloom, opts.beauty);
+        }
+      });
 
       recorder.start();
       var totalFrames = 48; // ~2.4s boomerang loop
@@ -519,25 +667,38 @@
       function drawNext() {
         var t = idx / totalFrames;
         var wave = t < 0.5 ? t * 2 : (1 - t) * 2;
-        var graded = slots.map(function (slot) {
+        var graded = slots.map(function (slot, sIdx) {
           if (!slot) return null;
           if (slot.motionFrames && slot.motionFrames.length > 0) {
             var fi = Math.min(slot.motionFrames.length - 1, Math.floor(wave * (slot.motionFrames.length - 1)));
-            return window.VB.Filters.applyFilter(slot.motionFrames[fi], opts.filterId, opts.grain, opts.bloom, opts.beauty);
+            var mKey = sIdx + '_' + fi;
+            if (!motionGradedCache[mKey]) {
+              motionGradedCache[mKey] = window.VB.Filters.applyFilter(slot.motionFrames[fi], opts.filterId, opts.grain, opts.bloom, opts.beauty);
+            }
+            return motionGradedCache[mKey];
           }
-          return window.VB.Filters.applyFilter(slot.canvas, opts.filterId, opts.grain, opts.bloom, opts.beauty);
+          return staticGradedCache[sIdx] || slot.canvas;
         });
         var baseTransforms = opts.slotTransforms || slots.map(function (s) { return (s && s.transform) || { x: 0, y: 0, zoom: 1 }; });
         var frameTransforms = slots.map(function (slot, sIdx) {
           var base = baseTransforms[sIdx] || { x: 0, y: 0, zoom: 1 };
           if (slot && slot.motionFrames && slot.motionFrames.length > 0) return base;
-          return { x: base.x || 0, y: base.y || 0, zoom: Math.min(2.5, (base.zoom || 1) * (1 + wave * 0.04)) };
+          return {
+            x: base.x || 0,
+            y: base.y || 0,
+            zoom: Math.min(2.5, (base.zoom || 1) * (1 + wave * 0.04)),
+            flipX: !!base.flipX,
+            rotDeg: base.rotDeg || 0,
+          };
         });
-        renderCard(recCanvas, graded, Object.assign({}, renderOpts, { slotTransforms: frameTransforms }));
+        renderCard(recCanvas, graded, Object.assign({}, renderOpts, {
+          slotTransforms: frameTransforms,
+          selectedStickerUid: null,
+        }));
         if (onProgress) onProgress(Math.round(((idx + 1) / totalFrames) * 100));
         idx++;
         if (idx < totalFrames) {
-          setTimeout(drawNext, 50);
+          setTimeout(drawNext, 40);
         } else {
           setTimeout(function () { recorder.stop(); }, 180);
         }
@@ -551,11 +712,13 @@
     clampTransform: clampTransform,
     renderStripCanvas: renderStripCanvas,
     renderCard: renderCard,
+    renderPrintSheet4x6: renderPrintSheet4x6,
     renderCardBlob: renderCardBlob,
     downloadBlob: downloadBlob,
     canShareFile: canShareFile,
     shareFile: shareFile,
     exportPNG: exportPNG,
+    exportPrint4x6: exportPrint4x6,
     exportMotionVideo: exportMotionVideo,
   };
 })();

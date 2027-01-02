@@ -3,6 +3,14 @@
   var VB = window.VB;
   var $ = function (id) { return document.getElementById(id); };
 
+  function formatTodayStamp() {
+    var d = new Date();
+    var yy = String(d.getFullYear()).slice(-2);
+    var mm = ('0' + (d.getMonth() + 1)).slice(-2);
+    var dd = ('0' + d.getDate()).slice(-2);
+    return "'" + yy + ' ' + mm + ' ' + dd;
+  }
+
   var state = {
     screen: 'lobby', // lobby | booth | printing | studio
     themeId: 'midnight-2027',
@@ -14,6 +22,8 @@
     beautyTone: 36,
     timerSec: 3, // 3 | 5 | 0 (manual)
     mirror: true,
+    facingMode: 'user', // user | environment
+    showGrid: false,
     ringLight: false,
     showGuide: true,
     usingDemoCam: false,
@@ -49,11 +59,24 @@
     grain: 18,
     bloom: 15,
     timestamp: true,
+    timestampText: formatTodayStamp(),
     title: 'Happy New Year 2027',
     fontId: 'cursive',
     note: '2026.12.31 → 2027.01.01 · 第一張合照',
     stickers: ['washi-tape', 'stamp-2027', 'gold-sparkles'],
+    stickerMode: 'free', // free | preset
+    placedStickers: [], // [{ uid, id, x, y, scale, rot }]
+    selectedStickerUid: null,
+    doodleMode: false,
+    doodleColor: '#FFF8EE',
+    doodleSize: 7,
+    doodleGlow: true,
+    doodleStrokes: [], // [{ color, size, glow, points: [{x, y}] }]
     previewMode: 'static', // static | live
+
+    // Lazy init flags
+    studioPapersBuilt: false,
+    themeModalBuilt: false,
 
     // Caching
     processedCache: {},
@@ -187,6 +210,7 @@
       state.capturing = false;
       applyBackdrop(theme.studioBgPaper);
       stopCamera();
+      ensureStudioPaperSwatchesBuilt();
       state.studioSwapSource = null;
       if (state.studioEditSlot >= state.slots.length) state.studioEditSlot = 0;
       syncStudioControlsUI();
@@ -221,16 +245,13 @@
 
   function buildThemeGalleries() {
     var shelf = $('lobby-theme-shelf');
-    var modalGrid = $('theme-gallery-grid');
     if (shelf) shelf.innerHTML = '';
-    if (modalGrid) modalGrid.innerHTML = '';
 
     var keys = Object.keys(VB.THEMES);
     keys.forEach(function (key) {
       var t = VB.THEMES[key];
       var swatchUrl = VB.Textures.getSwatchUrl(t.defaultCardPaper);
       var curtainHex = (t.css && t.css['--velvet']) || t.accent;
-      var accentHex = t.accent || ((t.css && t.css['--accent']) || '#D3A85A');
 
       if (shelf) {
         var card = document.createElement('button');
@@ -254,37 +275,51 @@
         });
         shelf.appendChild(card);
       }
+    });
+  }
 
-      if (modalGrid) {
-        var item = document.createElement('button');
-        item.type = 'button';
-        item.className = 'theme-modal-item' + (t.id === state.themeId ? ' active' : '');
-        item.dataset.theme = t.id;
-        item.innerHTML =
-          '<div class="theme-modal-swatch" style="background-image:url(\'' + swatchUrl + '\')">' +
-            '<span class="theme-modal-badge">' + t.badge + '</span>' +
-            '<span class="theme-modal-dots">' +
-              '<span style="background:' + curtainHex + '"></span>' +
-              '<span style="background:' + accentHex + '"></span>' +
-            '</span>' +
+  /* Lazy-builds the 12 Theme Gallery modal cards on first open */
+  function ensureThemeModalBuilt() {
+    if (state.themeModalBuilt) return;
+    var modalGrid = $('theme-gallery-grid');
+    if (!modalGrid) return;
+    state.themeModalBuilt = true;
+    modalGrid.innerHTML = '';
+
+    Object.keys(VB.THEMES).forEach(function (key) {
+      var t = VB.THEMES[key];
+      var swatchUrl = VB.Textures.getSwatchUrl(t.defaultCardPaper);
+      var curtainHex = (t.css && t.css['--velvet']) || t.accent;
+      var accentHex = t.accent || ((t.css && t.css['--accent']) || '#D3A85A');
+
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'theme-modal-item' + (t.id === state.themeId ? ' active' : '');
+      item.dataset.theme = t.id;
+      item.innerHTML =
+        '<div class="theme-modal-swatch" style="background-image:url(\'' + swatchUrl + '\')">' +
+          '<span class="theme-modal-badge">' + t.badge + '</span>' +
+          '<span class="theme-modal-dots">' +
+            '<span style="background:' + curtainHex + '"></span>' +
+            '<span style="background:' + accentHex + '"></span>' +
+          '</span>' +
+        '</div>' +
+        '<div class="theme-modal-body">' +
+          '<div class="theme-modal-title-row">' +
+            '<span class="theme-modal-title">' + t.shortLabel + '</span>' +
+            '<span class="theme-modal-check">使用中</span>' +
           '</div>' +
-          '<div class="theme-modal-body">' +
-            '<div class="theme-modal-title-row">' +
-              '<span class="theme-modal-title">' + t.shortLabel + '</span>' +
-              '<span class="theme-modal-check">使用中</span>' +
-            '</div>' +
-            '<div class="theme-modal-desc">' + (t.desc || t.label) + '</div>' +
-          '</div>';
-        item.addEventListener('click', function () {
-          VB.Audio.playClick();
-          applyTheme(t.id, true);
-          var m = $('theme-gallery-modal');
-          m.classList.add('hidden');
-          m.setAttribute('aria-hidden', 'true');
-          toast('已切換主題：' + t.label);
-        });
-        modalGrid.appendChild(item);
-      }
+          '<div class="theme-modal-desc">' + (t.desc || t.label) + '</div>' +
+        '</div>';
+      item.addEventListener('click', function () {
+        VB.Audio.playClick();
+        applyTheme(t.id, true);
+        var m = $('theme-gallery-modal');
+        m.classList.add('hidden');
+        m.setAttribute('aria-hidden', 'true');
+        toast('已切換主題：' + t.label);
+      });
+      modalGrid.appendChild(item);
     });
   }
 
@@ -317,6 +352,7 @@
       title: theme.defaultTitle,
       note: '',
       timestamp: true,
+      timestampText: state.timestampText,
     });
     var dest = $('lobby-sample-strip');
     dest.width = strip.width;
@@ -350,7 +386,7 @@
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       statusEl.textContent = '正在啟動相機…';
       navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } },
+        video: { facingMode: state.facingMode, width: { ideal: 960 }, height: { ideal: 720 } },
         audio: false,
       }).then(function (stream) {
         if (state.screen !== 'booth') {
@@ -768,6 +804,16 @@
     $('ring-light-overlay').classList.toggle('on', state.ringLight);
     $('btn-toggle-mirror').classList.toggle('on', state.mirror);
     $('btn-tray-mirror').classList.toggle('on', state.mirror);
+    if ($('btn-switch-camera')) {
+      $('btn-switch-camera').classList.toggle('on', state.facingMode === 'environment');
+      $('btn-switch-camera').textContent = state.facingMode === 'environment' ? '🔄 後置鏡頭' : '🔄 切換鏡頭';
+    }
+    if ($('btn-toggle-grid')) {
+      $('btn-toggle-grid').classList.toggle('on', state.showGrid);
+    }
+    if ($('viewport-grid-overlay')) {
+      $('viewport-grid-overlay').classList.toggle('hidden', !state.showGrid);
+    }
     $('btn-cycle-timer').textContent = state.timerSec === 0 ? '⏱ 手動快門' : '⏱ ' + state.timerSec + ' 秒';
     $('booth-workspace').classList.toggle('guide-hidden', !inFilter && !state.showGuide);
     $('btn-toggle-guide').textContent = state.showGuide ? '🙈 隱藏姿勢範例' : '👁 顯示姿勢範例';
@@ -855,13 +901,16 @@
   }
 
   function defaultTransform() {
-    return { x: 0, y: 0, zoom: 1 };
+    return { x: 0, y: 0, zoom: 1, flipX: false, rotDeg: 0 };
   }
 
   function ensureSlotTransform(slot) {
     if (!slot) return defaultTransform();
     if (!slot.transform || typeof slot.transform !== 'object') {
       slot.transform = defaultTransform();
+    } else {
+      if (typeof slot.transform.flipX !== 'boolean') slot.transform.flipX = false;
+      if (typeof slot.transform.rotDeg !== 'number') slot.transform.rotDeg = 0;
     }
     return slot.transform;
   }
@@ -873,14 +922,18 @@
       canvas: slot.canvas,
       motionFrames: slot.motionFrames,
       thumbUrl: slot.thumbUrl,
-      transform: { x: tf.x, y: tf.y, zoom: tf.zoom },
+      transform: { x: tf.x, y: tf.y, zoom: tf.zoom, flipX: !!tf.flipX, rotDeg: tf.rotDeg || 0 },
       rev: Date.now() + Math.random(),
     };
   }
 
   function isTransformAdjusted(tf) {
     if (!tf) return false;
-    return Math.abs(tf.x || 0) > 0.005 || Math.abs(tf.y || 0) > 0.005 || Math.abs((tf.zoom || 1) - 1) > 0.005;
+    return Math.abs(tf.x || 0) > 0.005
+      || Math.abs(tf.y || 0) > 0.005
+      || Math.abs((tf.zoom || 1) - 1) > 0.005
+      || !!tf.flipX
+      || Math.abs(tf.rotDeg || 0) > 0.2;
   }
 
   function currentCellAspect() {
@@ -1183,9 +1236,12 @@
   }
 
   /* ==================== STUDIO CUSTOMIZER ==================== */
-  function buildStudioControlsOnce() {
-    // 12 Paper swatches
+  /* Lazy-builds the 20 Studio backing paper swatches when first entering Studio */
+  function ensureStudioPaperSwatchesBuilt() {
+    if (state.studioPapersBuilt) return;
     var pGrid = $('paper-swatch-grid');
+    if (!pGrid) return;
+    state.studioPapersBuilt = true;
     pGrid.innerHTML = '';
     VB.PAPERS.forEach(function (p) {
       var b = document.createElement('button');
@@ -1202,6 +1258,10 @@
       });
       pGrid.appendChild(b);
     });
+  }
+
+  function buildStudioControlsOnce() {
+    // Backing papers are lazy-built in ensureStudioPaperSwatchesBuilt() for faster first load
 
     // 6 Frame styles
     var fRow = $('frame-swatch-row');
@@ -1310,9 +1370,25 @@
         '<span class="sticker-check" aria-hidden="true">✓</span>';
       b.addEventListener('click', function () {
         VB.Audio.playClick();
-        var i = state.stickers.indexOf(st.id);
-        if (i >= 0) state.stickers.splice(i, 1);
-        else state.stickers.push(st.id);
+        if (state.stickerMode === 'free') {
+          var uid = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
+          var offset = (state.placedStickers.length % 5) * 0.04;
+          state.placedStickers.push({
+            uid: uid,
+            id: st.id,
+            x: 0.5 + (state.placedStickers.length % 2 === 0 ? -offset : offset),
+            y: Math.min(0.86, 0.22 + offset * 2),
+            scale: 1,
+            rot: 0,
+          });
+          state.selectedStickerUid = uid;
+          state.doodleMode = false;
+          toast('已加入「' + st.label + '」— 直接喺相卡拖拉移位！');
+        } else {
+          var i = state.stickers.indexOf(st.id);
+          if (i >= 0) state.stickers.splice(i, 1);
+          else state.stickers.push(st.id);
+        }
         syncStudioControlsUI();
         renderStudioPreview();
       });
@@ -1362,9 +1438,60 @@
       el.classList.toggle('active', el.dataset.font === state.fontId);
     });
     document.querySelectorAll('.sticker-btn').forEach(function (el) {
-      el.classList.toggle('active', state.stickers.indexOf(el.dataset.sticker) >= 0);
+      if (state.stickerMode === 'free') {
+        var placedCount = state.placedStickers.filter(function (ps) { return ps.id === el.dataset.sticker; }).length;
+        el.classList.toggle('active', placedCount > 0);
+      } else {
+        el.classList.toggle('active', state.stickers.indexOf(el.dataset.sticker) >= 0);
+      }
     });
+    if ($('tab-sticker-free')) $('tab-sticker-free').classList.toggle('active', state.stickerMode === 'free');
+    if ($('tab-sticker-preset')) $('tab-sticker-preset').classList.toggle('active', state.stickerMode === 'preset');
+
+    // Sticker Inspector bar
+    var insp = $('sticker-inspector');
+    var selSticker = state.placedStickers.find(function (ps) { return ps.uid === state.selectedStickerUid; });
+    if (insp) {
+      if (selSticker) {
+        insp.classList.remove('hidden');
+        var stMeta = VB.STICKERS.find(function (s) { return s.id === selSticker.id; });
+        $('inspector-sticker-name').textContent = '已選：' + (stMeta ? stMeta.label : selSticker.id);
+        $('slider-sticker-scale').value = Math.round((selSticker.scale || 1) * 100);
+        $('val-sticker-scale').textContent = Math.round((selSticker.scale || 1) * 100) + '%';
+        var deg = Math.round(((selSticker.rot || 0) * 180) / Math.PI);
+        $('slider-sticker-rot').value = deg;
+        $('val-sticker-rot').textContent = deg + '°';
+      } else {
+        insp.classList.add('hidden');
+      }
+    }
+
+    // Doodle pen state
+    if ($('btn-toggle-doodle')) {
+      $('btn-toggle-doodle').classList.toggle('active', state.doodleMode);
+      $('btn-toggle-doodle').textContent = state.doodleMode ? '✏️ 畫筆開啟中' : '✏️ 開啟塗鴉筆刷';
+    }
+    if ($('doodle-status-text')) {
+      $('doodle-status-text').textContent = state.doodleMode ? '塗鴉模式（直接畫）' : '已關閉';
+    }
+    if ($('btn-doodle-glow')) $('btn-doodle-glow').classList.toggle('active', state.doodleGlow);
+    if ($('slider-doodle-size')) {
+      $('slider-doodle-size').value = state.doodleSize;
+      $('val-doodle-size').textContent = String(state.doodleSize);
+    }
+    document.querySelectorAll('#doodle-palette-row .ink-dot').forEach(function (dot) {
+      dot.classList.toggle('active', dot.dataset.color === state.doodleColor);
+    });
+    var prevCanvas = $('studio-preview-canvas');
+    if (prevCanvas) {
+      prevCanvas.classList.toggle('doodle-active', state.doodleMode);
+      prevCanvas.classList.toggle('sticker-grab', !state.doodleMode && state.placedStickers.length > 0);
+    }
+
     $('btn-toggle-timestamp').classList.toggle('active', state.timestamp);
+    if ($('input-timestamp-text') && document.activeElement !== $('input-timestamp-text')) {
+      $('input-timestamp-text').value = state.timestampText;
+    }
     $('slider-grain').value = state.grain;
     $('val-grain').textContent = state.grain + '%';
     $('slider-bloom').value = state.bloom;
@@ -1397,15 +1524,21 @@
     var zEl = $(p + 'slider-crop-zoom');
     var xEl = $(p + 'slider-crop-x');
     var yEl = $(p + 'slider-crop-y');
+    var rEl = $(p + 'slider-crop-rot');
     if (zEl) zEl.value = Math.round((tf.zoom || 1) * 100);
     if (xEl) xEl.value = Math.round((tf.x || 0) * 100);
     if (yEl) yEl.value = Math.round((tf.y || 0) * 100);
+    if (rEl) rEl.value = Math.round(tf.rotDeg || 0);
     var vz = $(p + 'val-crop-zoom');
     var vx = $(p + 'val-crop-x');
     var vy = $(p + 'val-crop-y');
+    var vr = $(p + 'val-crop-rot');
     if (vz) vz.textContent = Math.round((tf.zoom || 1) * 100) + '%';
     if (vx) vx.textContent = formatPanLabel(tf.x || 0, 'x');
     if (vy) vy.textContent = formatPanLabel(tf.y || 0, 'y');
+    if (vr) vr.textContent = Math.round(tf.rotDeg || 0) + '°';
+    var flipBtn = $(p ? 'btn-modal-crop-flip' : 'btn-crop-flip');
+    if (flipBtn) flipBtn.classList.toggle('active', !!tf.flipX);
   }
 
   function renderCropViewport(canvasEl, slotIdx) {
@@ -1647,7 +1780,7 @@
     }, { passive: false });
   }
 
-  function currentCardOpts() {
+  function currentCardOpts(forExport) {
     return {
       paperId: state.cardPaperId,
       aspect: state.aspect,
@@ -1659,8 +1792,11 @@
       title: state.title,
       note: state.note,
       timestamp: state.timestamp,
-      timestampText: "'27 01 01",
+      timestampText: state.timestampText || formatTodayStamp(),
       stickers: state.stickers,
+      placedStickers: state.placedStickers,
+      selectedStickerUid: forExport ? null : state.selectedStickerUid,
+      doodleStrokes: state.doodleStrokes,
       filterId: state.filterId,
       grain: state.grain,
       bloom: state.bloom,
@@ -1863,6 +1999,23 @@
       state.mirror = !state.mirror;
       syncBoothControls();
     });
+    if ($('btn-switch-camera')) {
+      $('btn-switch-camera').addEventListener('click', function () {
+        VB.Audio.playClick();
+        state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+        state.mirror = state.facingMode === 'user';
+        syncBoothControls();
+        startCamera();
+        toast(state.facingMode === 'environment' ? '已切換至後置鏡頭' : '已切換至前置自拍鏡頭');
+      });
+    }
+    if ($('btn-toggle-grid')) {
+      $('btn-toggle-grid').addEventListener('click', function () {
+        VB.Audio.playClick();
+        state.showGrid = !state.showGrid;
+        syncBoothControls();
+      });
+    }
     if ($('tray-slider-smooth')) {
       $('tray-slider-smooth').addEventListener('input', function () {
         setBeauty(Number(this.value), state.beautyTone, null);
@@ -2004,8 +2157,29 @@
       var slot = state.slots[state.modalCropSlot];
       var cur = ensureSlotTransform(slot);
       slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
-        x: cur.x, y: Number(this.value) / 100, zoom: cur.zoom,
+        x: cur.x, y: Number(this.value) / 100, zoom: cur.zoom, flipX: cur.flipX, rotDeg: cur.rotDeg,
       }, false);
+      syncCropSlidersUI(state.modalCropSlot, 'modal-');
+      renderCropViewport($('modal-crop-canvas'), state.modalCropSlot);
+      refreshSlotThumb(state.modalCropSlot);
+    });
+    $('modal-slider-crop-rot').addEventListener('input', function () {
+      if (state.modalCropSlot === null || !state.slots[state.modalCropSlot]) return;
+      var slot = state.slots[state.modalCropSlot];
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: cur.x, y: cur.y, zoom: cur.zoom, flipX: cur.flipX, rotDeg: Number(this.value),
+      }, true);
+      syncCropSlidersUI(state.modalCropSlot, 'modal-');
+      renderCropViewport($('modal-crop-canvas'), state.modalCropSlot);
+      refreshSlotThumb(state.modalCropSlot);
+    });
+    $('btn-modal-crop-flip').addEventListener('click', function () {
+      if (state.modalCropSlot === null || !state.slots[state.modalCropSlot]) return;
+      VB.Audio.playClick();
+      var slot = state.slots[state.modalCropSlot];
+      var cur = ensureSlotTransform(slot);
+      cur.flipX = !cur.flipX;
       syncCropSlidersUI(state.modalCropSlot, 'modal-');
       renderCropViewport($('modal-crop-canvas'), state.modalCropSlot);
       refreshSlotThumb(state.modalCropSlot);
@@ -2132,8 +2306,35 @@
       if (!slot || !slot.canvas) return;
       var cur = ensureSlotTransform(slot);
       slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
-        x: cur.x, y: Number(this.value) / 100, zoom: cur.zoom,
+        x: cur.x, y: Number(this.value) / 100, zoom: cur.zoom, flipX: cur.flipX, rotDeg: cur.rotDeg,
       }, false);
+      syncCropSlidersUI(idx, '');
+      renderCropViewport($('studio-crop-canvas'), idx);
+      renderStudioPreview();
+      refreshSlotThumb(idx);
+      renderStudioSlotStrip();
+    });
+    $('slider-crop-rot').addEventListener('input', function () {
+      var idx = state.studioEditSlot;
+      var slot = state.slots[idx];
+      if (!slot || !slot.canvas) return;
+      var cur = ensureSlotTransform(slot);
+      slot.transform = VB.Composer.clampTransform(slot.canvas, currentCellAspect(), {
+        x: cur.x, y: cur.y, zoom: cur.zoom, flipX: cur.flipX, rotDeg: Number(this.value),
+      }, true);
+      syncCropSlidersUI(idx, '');
+      renderCropViewport($('studio-crop-canvas'), idx);
+      renderStudioPreview();
+      refreshSlotThumb(idx);
+      renderStudioSlotStrip();
+    });
+    $('btn-crop-flip').addEventListener('click', function () {
+      var idx = state.studioEditSlot;
+      var slot = state.slots[idx];
+      if (!slot || !slot.canvas) return;
+      VB.Audio.playClick();
+      var cur = ensureSlotTransform(slot);
+      cur.flipX = !cur.flipX;
       syncCropSlidersUI(idx, '');
       renderCropViewport($('studio-crop-canvas'), idx);
       renderStudioPreview();
@@ -2278,7 +2479,7 @@
       var btn = this;
       VB.Audio.playShutter();
       btn.disabled = true;
-      VB.Composer.renderCardBlob(getProcessedSlots(), currentCardOpts()).then(function (asset) {
+      VB.Composer.renderCardBlob(getProcessedSlots(), currentCardOpts(true)).then(function (asset) {
         var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         if (isTouch && VB.Composer.canShareFile(asset.file)) {
           VB.Composer.shareFile(asset.file, 'Velvet Booth 相卡').then(function () {
@@ -2327,10 +2528,22 @@
       var btn = this;
       VB.Audio.playShutter();
       btn.disabled = true;
-      VB.Composer.exportPNG(getProcessedSlots(), currentCardOpts()).then(function () {
+      VB.Composer.exportPNG(getProcessedSlots(), currentCardOpts(true)).then(function () {
         toast('已下載高清無浮水印相卡 PNG！');
       }).catch(function () {
         toast('下載失敗，請撳「存落相簿 / 儲存高清原圖」長按儲存');
+      }).finally(function () {
+        btn.disabled = false;
+      });
+    });
+    $('btn-export-print4x6').addEventListener('click', function () {
+      var btn = this;
+      VB.Audio.playShutter();
+      btn.disabled = true;
+      VB.Composer.exportPrint4x6(getProcessedSlots(), currentCardOpts(true)).then(function () {
+        toast('已匯出 4×6 寸沖印店排版 PNG（雙條附裁切線）！');
+      }).catch(function () {
+        toast('沖印排版產生失敗，請再試一次');
       }).finally(function () {
         btn.disabled = false;
       });
@@ -2339,10 +2552,22 @@
       var btn = this;
       btn.disabled = true;
       btn.textContent = '⏳ 正在錄製動態 Live 短片 0%';
-      VB.Composer.exportMotionVideo(state.slots, currentCardOpts(), function (pct) {
+      var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      var opts = Object.assign({}, currentCardOpts(true), { deferDownload: isTouch });
+      VB.Composer.exportMotionVideo(state.slots, opts, function (pct) {
         btn.textContent = '⏳ 正在錄製動態 Live 短片 ' + pct + '%';
       }).then(function (res) {
-        toast('動態 Live 短片（.' + (res && res.ext ? res.ext : 'webm') + '）已下載！');
+        if (isTouch && res && res.file && VB.Composer.canShareFile(res.file)) {
+          VB.Composer.shareFile(res.file, 'Velvet Booth 動態短片').then(function () {
+            toast('已開啟系統分享，揀「儲存影片」即可存落相簿！');
+          }).catch(function () {
+            VB.Composer.downloadBlob(res.blob, res.filename);
+            toast('動態 Live 短片（.' + res.ext + '）已下載！');
+          });
+        } else {
+          if (isTouch && res && res.blob) VB.Composer.downloadBlob(res.blob, res.filename);
+          toast('動態 Live 短片（.' + (res && res.ext ? res.ext : 'webm') + '）已下載！');
+        }
       }).catch(function () {
         toast('目前瀏覽器不支援影片匯出，請改用 PNG 儲存');
       }).finally(function () {
@@ -2350,6 +2575,199 @@
         btn.textContent = '🎞️ 匯出動態 Live 短片（MP4 / WebM）';
       });
     });
+
+    // Custom timestamp input
+    if ($('input-timestamp-text')) {
+      $('input-timestamp-text').addEventListener('input', function () {
+        state.timestampText = this.value;
+        renderStudioPreview();
+      });
+    }
+
+    // Sticker mode tabs (Free-place drag vs Auto Preset)
+    document.querySelectorAll('.mini-tab[data-stickermode]').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        VB.Audio.playClick();
+        state.stickerMode = tab.dataset.stickermode;
+        syncStudioControlsUI();
+      });
+    });
+
+    // Sticker Inspector controls
+    $('slider-sticker-scale').addEventListener('input', function () {
+      var sel = state.placedStickers.find(function (ps) { return ps.uid === state.selectedStickerUid; });
+      if (!sel) return;
+      sel.scale = Number(this.value) / 100;
+      $('val-sticker-scale').textContent = this.value + '%';
+      renderStudioPreview();
+    });
+    $('slider-sticker-rot').addEventListener('input', function () {
+      var sel = state.placedStickers.find(function (ps) { return ps.uid === state.selectedStickerUid; });
+      if (!sel) return;
+      sel.rot = (Number(this.value) * Math.PI) / 180;
+      $('val-sticker-rot').textContent = this.value + '°';
+      renderStudioPreview();
+    });
+    $('btn-sticker-dup').addEventListener('click', function () {
+      var sel = state.placedStickers.find(function (ps) { return ps.uid === state.selectedStickerUid; });
+      if (!sel) return;
+      VB.Audio.playClick();
+      var uid = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
+      state.placedStickers.push({
+        uid: uid,
+        id: sel.id,
+        x: Math.min(0.92, sel.x + 0.06),
+        y: Math.min(0.92, sel.y + 0.05),
+        scale: sel.scale,
+        rot: sel.rot,
+      });
+      state.selectedStickerUid = uid;
+      syncStudioControlsUI();
+      renderStudioPreview();
+    });
+    $('btn-sticker-del').addEventListener('click', function () {
+      if (!state.selectedStickerUid) return;
+      VB.Audio.playClick();
+      state.placedStickers = state.placedStickers.filter(function (ps) { return ps.uid !== state.selectedStickerUid; });
+      state.selectedStickerUid = null;
+      syncStudioControlsUI();
+      renderStudioPreview();
+    });
+    $('btn-clear-free-stickers').addEventListener('click', function () {
+      if (!state.placedStickers.length) return;
+      VB.Audio.playClick();
+      state.placedStickers = [];
+      state.selectedStickerUid = null;
+      syncStudioControlsUI();
+      renderStudioPreview();
+      toast('已清空自由貼紙');
+    });
+
+    // Doodle / signature pen controls
+    $('btn-toggle-doodle').addEventListener('click', function () {
+      VB.Audio.playClick();
+      state.doodleMode = !state.doodleMode;
+      if (state.doodleMode) state.selectedStickerUid = null;
+      syncStudioControlsUI();
+      renderStudioPreview();
+    });
+    $('btn-doodle-glow').addEventListener('click', function () {
+      VB.Audio.playClick();
+      state.doodleGlow = !state.doodleGlow;
+      syncStudioControlsUI();
+    });
+    $('btn-doodle-undo').addEventListener('click', function () {
+      if (!state.doodleStrokes.length) return;
+      VB.Audio.playClick();
+      state.doodleStrokes.pop();
+      renderStudioPreview();
+    });
+    $('btn-doodle-clear').addEventListener('click', function () {
+      if (!state.doodleStrokes.length) return;
+      VB.Audio.playClick();
+      state.doodleStrokes = [];
+      renderStudioPreview();
+      toast('已清空塗鴉');
+    });
+    $('slider-doodle-size').addEventListener('input', function () {
+      state.doodleSize = Number(this.value);
+      $('val-doodle-size').textContent = String(state.doodleSize);
+    });
+    document.querySelectorAll('#doodle-palette-row .ink-dot').forEach(function (dot) {
+      dot.addEventListener('click', function () {
+        VB.Audio.playClick();
+        state.doodleColor = dot.dataset.color;
+        syncStudioControlsUI();
+      });
+    });
+
+    // Interactive Studio Preview Canvas (Sticker Dragging + Freehand Doodle Drawing)
+    (function wirePreviewCanvasInteractions() {
+      var canvas = $('studio-preview-canvas');
+      if (!canvas) return;
+      var draggingSticker = null;
+      var dragOffset = { x: 0, y: 0 };
+      var activeStroke = null;
+
+      function getNormPoint(ev) {
+        var rect = canvas.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width))),
+          y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height))),
+        };
+      }
+
+      canvas.addEventListener('pointerdown', function (ev) {
+        var pt = getNormPoint(ev);
+        if (state.doodleMode) {
+          ev.preventDefault();
+          if (canvas.setPointerCapture) {
+            try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+          }
+          activeStroke = {
+            color: state.doodleColor,
+            size: state.doodleSize,
+            glow: state.doodleGlow,
+            points: [pt],
+          };
+          state.doodleStrokes.push(activeStroke);
+          renderStudioPreview();
+          return;
+        }
+        if (VB.Stickers && state.placedStickers.length) {
+          var hit = VB.Stickers.hitTestPlacedSticker(canvas.width, canvas.height, state.placedStickers, pt.x, pt.y);
+          if (hit) {
+            ev.preventDefault();
+            if (canvas.setPointerCapture) {
+              try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+            }
+            draggingSticker = hit;
+            dragOffset.x = pt.x - hit.x;
+            dragOffset.y = pt.y - hit.y;
+            state.selectedStickerUid = hit.uid;
+            canvas.classList.add('sticker-dragging');
+            syncStudioControlsUI();
+            renderStudioPreview();
+            return;
+          }
+        }
+        if (state.selectedStickerUid !== null) {
+          state.selectedStickerUid = null;
+          syncStudioControlsUI();
+          renderStudioPreview();
+        }
+      });
+
+      canvas.addEventListener('pointermove', function (ev) {
+        if (activeStroke) {
+          ev.preventDefault();
+          var dpt = getNormPoint(ev);
+          var last = activeStroke.points[activeStroke.points.length - 1];
+          if (!last || Math.hypot(dpt.x - last.x, dpt.y - last.y) > 0.004) {
+            activeStroke.points.push(dpt);
+            renderStudioPreview();
+          }
+          return;
+        }
+        if (draggingSticker) {
+          ev.preventDefault();
+          var spt = getNormPoint(ev);
+          draggingSticker.x = Math.max(0.05, Math.min(0.95, spt.x - dragOffset.x));
+          draggingSticker.y = Math.max(0.04, Math.min(0.96, spt.y - dragOffset.y));
+          renderStudioPreview();
+        }
+      });
+
+      function endInteraction() {
+        if (activeStroke) activeStroke = null;
+        if (draggingSticker) {
+          draggingSticker = null;
+          canvas.classList.remove('sticker-dragging');
+        }
+      }
+      canvas.addEventListener('pointerup', endInteraction);
+      canvas.addEventListener('pointercancel', endInteraction);
+    })();
     $('btn-studio-back-booth').addEventListener('click', function () {
       VB.Audio.playClick();
       setScreen('booth');
@@ -2406,9 +2824,13 @@
       enterBoothWithCurtain();
     });
 
-    // Theme Gallery modal
+    // Theme Gallery modal (lazy-built on first open)
     var openThemeModal = function () {
       VB.Audio.playClick();
+      ensureThemeModalBuilt();
+      document.querySelectorAll('.theme-modal-item').forEach(function (el) {
+        el.classList.toggle('active', el.dataset.theme === state.themeId);
+      });
       var m = $('theme-gallery-modal');
       m.classList.remove('hidden');
       m.setAttribute('aria-hidden', 'false');

@@ -38,7 +38,7 @@
       defaultFilter: 'seoul-soft',
       defaultFrame: 'cream-classic',
       defaultPosePack: 'nye-2027',
-      defaultStickers: ['washi-tape', 'stamp-2027', 'gold-sparkles'],
+      defaultStickers: ['washi-tape', 'lucky-fai-chun', 'gold-sparkles'],
       accent: '#C99E4E',
       css: {
         '--wood-dark': '#1B1815',
@@ -208,7 +208,7 @@
       defaultFilter: 'kodak-gold',
       defaultFrame: 'vermilion-gold',
       defaultPosePack: 'party-celebration',
-      defaultStickers: ['washi-tape', 'stamp-2027', 'gold-sparkles'],
+      defaultStickers: ['washi-tape', 'lucky-fai-chun', 'gold-sparkles'],
       accent: '#E2B04A',
       css: {
         '--wood-dark': '#2A0A0D',
@@ -242,7 +242,7 @@
       defaultFilter: 'velvet-warm',
       defaultFrame: 'jade-cinema',
       defaultPosePack: 'seoul-editorial',
-      defaultStickers: ['film-clips', 'wax-seal'],
+      defaultStickers: ['hk-neon-sign', 'film-clips', 'wax-seal'],
       accent: '#48B59F',
       css: {
         '--wood-dark': '#0F1C1A',
@@ -276,7 +276,7 @@
       defaultFilter: 'y2k-ccd',
       defaultFrame: 'y2k-ice',
       defaultPosePack: 'y2k-cool',
-      defaultStickers: ['washi-tape', 'ribbon-bow', 'heart-doodles'],
+      defaultStickers: ['washi-tape', 'y2k-butterfly', 'heart-doodles'],
       accent: '#7A70F0',
       css: {
         '--wood-dark': '#1B1C34',
@@ -378,7 +378,7 @@
       defaultFilter: 'seoul-soft',
       defaultFrame: 'butter-confetti',
       defaultPosePack: 'party-celebration',
-      defaultStickers: ['washi-tape', 'champagne-toast', 'gold-sparkles'],
+      defaultStickers: ['washi-tape', 'birthday-cake', 'gold-sparkles'],
       accent: '#E05A7A',
       css: {
         '--wood-dark': '#3A261A',
@@ -592,5 +592,9 @@
     { id: 'gold-sparkles', label: '燙金星芒貼' },
     { id: 'heart-doodles', label: '手繪澎澎愛心' },
     { id: 'film-clips', label: '黃銅相片夾' },
+    { id: 'lucky-fai-chun', label: '賀歲金福字' },
+    { id: 'hk-neon-sign', label: '港風霓虹牌' },
+    { id: 'y2k-butterfly', label: '千禧幻彩蝶' },
+    { id: 'birthday-cake', label: '奶油生日蛋糕' },
   ];
 })();

@@ -3,13 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Velvet Booth · 絨幕拍貼亭｜跨年專屬四格拍貼機</title>
-  <meta name="description" content="懷舊天鵝絨拍貼亭：引導式 8 姿勢連拍、動態人生四格、12 款 procedural 質感背景紙、專屬驚喜信封連結與高清無浮水印匯出。" />
+  <title>Velvet Booth · 絨幕拍貼亭｜復古質感四格拍貼機</title>
+  <meta name="description" content="復古天鵝絨拍貼亭：12 款質感主題、引導式 8 姿勢連拍、動態人生四格、自由拖放貼紙、手繪塗鴉筆刷與 4×6 寸沖印店排版。" />
+  <meta name="theme-color" content="#1B1815" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="絨幕拍貼亭" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235B1422'/%3E%3Crect x='9' y='5' width='14' height='22' rx='2' fill='%23F5EFE4'/%3E%3Crect x='11' y='7' width='10' height='6' fill='%231F2937'/%3E%3Crect x='11' y='15' width='10' height='6' fill='%231F2937'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Great+Vibes&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20270102a" />
+  <link rel="stylesheet" href="styles.css?v=20270102c" />
 </head>
 <body>
   <!-- Subtle ambient textured backdrop managed by JS per screen & theme -->
@@ -108,7 +113,7 @@
 
       <!-- Optional Preview Gift Envelope button if viewing a theme -->
       <div class="lobby-footer-note">
-        <span>支援 1080×1920 高清無浮水印下載 · 動態 Live 人生四格預覽 · 內建柔光補光燈</span>
+        <span>12 款節日與日常主題 · 1080×1920 高清無浮水印 & 4×6 沖印排版 · 可加入手機主畫面當 App 使用</span>
       </div>
     </section>
 
@@ -140,6 +145,7 @@
             <div class="viewport-frame" id="viewport-frame">
               <video id="webcam-video" autoplay playsinline muted></video>
               <canvas id="live-canvas" width="480" height="360"></canvas>
+              <div class="viewport-grid-overlay hidden" id="viewport-grid-overlay" aria-hidden="true"></div>
               <div class="live-filter-badge" id="live-filter-badge">🎞️ 奶油柔膚原色</div>
               <div class="viewport-filter-timer hidden" id="viewport-filter-timer">⏱ 40s</div>
               <div class="countdown-numeral" id="countdown-numeral"></div>
@@ -237,6 +243,8 @@
           <button type="button" class="booth-pill" id="btn-cycle-beauty">美顏：自然</button>
           <button type="button" class="booth-pill hidden" id="btn-reopen-filter-phase">🎨 40s 試鏡</button>
           <button type="button" class="booth-pill" id="btn-toggle-ring">💡 柔光補光</button>
+          <button type="button" class="booth-pill" id="btn-switch-camera">🔄 切換鏡頭</button>
+          <button type="button" class="booth-pill" id="btn-toggle-grid">⊞ 構圖線</button>
           <button type="button" class="booth-pill" id="btn-toggle-mirror">🪞 鏡像</button>
           <button type="button" class="booth-pill" id="btn-cycle-timer">⏱ 3 秒</button>
           <button type="button" class="booth-pill" id="btn-toggle-guide">🙈 隱藏姿勢範例</button>
@@ -281,6 +289,7 @@
             <canvas id="studio-preview-canvas" class="studio-preview-canvas" width="1080" height="1920"></canvas>
           </div>
           <div class="preview-foot-hint" id="studio-dim-hint">1080 × 1920 px · 無浮水印高清輸出</div>
+          <div class="preview-interact-hint" id="studio-interact-hint">💡 點擊右側貼紙可自由拖拉擺位，或開啟「✏️ 手繪塗鴉」直接喺相卡簽名畫畫</div>
         </div>
 
         <!-- Right Customization Panel -->
@@ -289,7 +298,7 @@
             <div class="studio-heading">
               <span class="studio-eyebrow">Pick your paper</span>
               <h2>挑選背景紙與相卡樣式</h2>
-              <p>自由搭配 12 款拍貼主題、20 款質感背景紙、相片構圖位置、底片色調、文字與貼紙，打造專屬跨年四格。</p>
+              <p>自由搭配 12 款拍貼主題、20 款質感背景紙、自由拖放貼紙與手繪塗鴉，打造專屬紀念四格。</p>
             </div>
 
             <!-- 0. Photo Framing & Slot Order -->
@@ -322,8 +331,13 @@
                     <input type="range" id="slider-crop-y" min="-65" max="65" value="0" />
                   </label>
                 </div>
+                <label class="slider-item">
+                  <span>角度拉直 <b id="val-crop-rot">0°</b></span>
+                  <input type="range" id="slider-crop-rot" min="-15" max="15" value="0" />
+                </label>
               </div>
               <div class="chip-row">
+                <button type="button" class="studio-chip" id="btn-crop-flip">⇄ 水平翻轉</button>
                 <button type="button" class="studio-chip" id="btn-crop-reset-one">↺ 重置此格位置</button>
                 <button type="button" class="studio-chip" id="btn-crop-reset-all">↺ 全部重置</button>
               </div>
@@ -381,8 +395,9 @@
                   <input type="range" id="slider-bloom" min="0" max="80" value="15" />
                 </label>
               </div>
-              <div class="chip-row">
-                <button type="button" class="studio-chip" id="btn-toggle-timestamp">⏱ 角落日期印記 ('27 01 01)</button>
+              <div class="timestamp-control-row">
+                <button type="button" class="studio-chip" id="btn-toggle-timestamp">⏱ 角落日期印記</button>
+                <input type="text" id="input-timestamp-text" class="studio-input timestamp-input mono" maxlength="14" placeholder="'27 01 02" />
               </div>
             </div>
 
@@ -395,16 +410,68 @@
               <input type="text" id="input-strip-note" class="studio-input" maxlength="44" placeholder="日期、一行備註（選填，例：2026.12.31）" />
             </div>
 
-            <!-- 6. Stickers -->
+            <!-- 6. Stickers & Free-Place Inspector -->
             <div class="control-block">
-              <div class="block-label">裝飾貼紙（點擊開關）</div>
+              <div class="block-label">
+                裝飾貼紙（12 款）
+                <div class="sticker-mode-tabs">
+                  <button type="button" class="mini-tab active" data-stickermode="free" id="tab-sticker-free">自由拖放</button>
+                  <button type="button" class="mini-tab" data-stickermode="preset" id="tab-sticker-preset">自動排版</button>
+                </div>
+              </div>
               <div class="sticker-row" id="sticker-row"></div>
+              <div class="sticker-inspector hidden" id="sticker-inspector">
+                <div class="inspector-head">
+                  <span id="inspector-sticker-name">已選取貼紙</span>
+                  <div class="inspector-btns">
+                    <button type="button" class="studio-chip sm" id="btn-sticker-dup">複製</button>
+                    <button type="button" class="studio-chip sm danger" id="btn-sticker-del">刪除</button>
+                  </div>
+                </div>
+                <div class="slider-grid compact">
+                  <label class="slider-item">
+                    <span>貼紙大小 <b id="val-sticker-scale">100%</b></span>
+                    <input type="range" id="slider-sticker-scale" min="45" max="220" value="100" />
+                  </label>
+                  <label class="slider-item">
+                    <span>旋轉角度 <b id="val-sticker-rot">0°</b></span>
+                    <input type="range" id="slider-sticker-rot" min="-180" max="180" value="0" />
+                  </label>
+                </div>
+              </div>
+              <div class="chip-row" style="margin-top:8px">
+                <button type="button" class="studio-chip" id="btn-clear-free-stickers">🗑 清空自由貼紙</button>
+              </div>
+            </div>
+
+            <!-- 6b. Freehand Doodle / Signature Pen -->
+            <div class="control-block">
+              <div class="block-label">手繪塗鴉 / 簽名筆刷 <span id="doodle-status-text" class="block-value">已關閉</span></div>
+              <div class="chip-row">
+                <button type="button" class="studio-chip" id="btn-toggle-doodle">✏️ 開啟塗鴉筆刷</button>
+                <button type="button" class="studio-chip active" id="btn-doodle-glow">✨ 霓虹發光</button>
+                <button type="button" class="studio-chip" id="btn-doodle-undo">↶ 復原</button>
+                <button type="button" class="studio-chip" id="btn-doodle-clear">清空</button>
+              </div>
+              <div class="doodle-palette-row" id="doodle-palette-row">
+                <button type="button" class="ink-dot active" data-color="#FFF8EE" style="background:#FFF8EE" aria-label="奶白"></button>
+                <button type="button" class="ink-dot" data-color="#FF7EB6" style="background:#FF7EB6" aria-label="霓虹粉"></button>
+                <button type="button" class="ink-dot" data-color="#F6CE68" style="background:#F6CE68" aria-label="暖金"></button>
+                <button type="button" class="ink-dot" data-color="#58E8C8" style="background:#58E8C8" aria-label="薄荷霓虹"></button>
+                <button type="button" class="ink-dot" data-color="#7CB8FF" style="background:#7CB8FF" aria-label="晴空藍"></button>
+                <button type="button" class="ink-dot" data-color="#221C1A" style="background:#221C1A" aria-label="墨黑"></button>
+                <label class="slider-item brush-size-inline">
+                  <span>粗幼 <b id="val-doodle-size">7</b></span>
+                  <input type="range" id="slider-doodle-size" min="3" max="24" value="7" />
+                </label>
+              </div>
             </div>
 
             <!-- 7. Exports -->
             <div class="studio-export-stack">
               <button type="button" class="btn-export-primary" id="btn-save-album">📱 存落相簿 / 儲存高清原圖</button>
               <button type="button" class="btn-export-secondary" id="btn-export-png">⬇ 直接下載 PNG 檔案（無浮水印）</button>
+              <button type="button" class="btn-export-secondary" id="btn-export-print4x6">🖨️ 匯出 4×6 寸沖印店排版（雙條附裁切線）</button>
               <button type="button" class="btn-export-secondary" id="btn-export-video">🎞️ 匯出動態 Live 短片（MP4 / WebM）</button>
               <div class="export-sub-actions">
                 <button type="button" class="btn-text-link" id="btn-studio-back-booth">← 返回單格調整 / 重拍</button>
@@ -424,9 +491,9 @@
         <div class="envelope-flap"></div>
         <div class="envelope-letter">
           <span class="letter-tag" id="gift-display-badge">SPECIAL INVITATION</span>
-          <h2 class="letter-subject" id="gift-display-subject">2027 第一張合照 先預約給妳</h2>
+          <h2 class="letter-subject" id="gift-display-subject">屬於我哋嘅專屬四格拍貼亭</h2>
           <p class="letter-to">To <span id="gift-display-to">親愛的妳</span>，</p>
-          <p class="letter-body" id="gift-display-body">上次聽妳說跨年想拍拍貼，但那天外面一定人擠人。所以我幫妳做了一間專屬絨幕拍貼亭，在家倒數完就能一起拍，想重拍幾次都可以 ✨</p>
+          <p class="letter-body" id="gift-display-body">做咗一間專屬絨幕拍貼亭送俾你，無論生日、紀念日定平日想影，隨時都可以喺屋企輕鬆拍出質感四格，想重拍幾次都得 ✨</p>
           <p class="letter-from">— <span id="gift-display-from">你的專屬攝影師</span></p>
           <button type="button" class="btn-primary-pill" id="btn-open-gift-booth">開啟拍貼亭 ✨</button>
         </div>
@@ -459,11 +526,11 @@
         </label>
         <label>
           <span>信件標題</span>
-          <input type="text" id="gc-subject" class="studio-input" value="2027 第一張合照 先預約給妳" maxlength="36" />
+          <input type="text" id="gc-subject" class="studio-input" value="屬於我哋嘅專屬四格拍貼亭" maxlength="36" />
         </label>
         <label>
           <span>悄悄話內容</span>
-          <textarea id="gc-body" class="studio-input" rows="3" maxlength="200">上次聽妳說跨年想拍拍貼，但那天外面一定人擠人。所以我做了一間專屬絨幕拍貼亭，在家倒數完就能拍，想重拍幾次都可以 ✨</textarea>
+          <textarea id="gc-body" class="studio-input" rows="3" maxlength="200">做咗一間專屬絨幕拍貼亭送俾你，無論生日、紀念日定平日想影，隨時都可以喺屋企輕鬆拍出質感四格，想重拍幾次都得 ✨</textarea>
         </label>
         <div class="composer-link-box" id="gc-link-box">
           <input type="text" id="gc-url-output" readonly class="studio-input mono" />
@@ -527,9 +594,14 @@
             <input type="range" id="modal-slider-crop-y" min="-65" max="65" value="0" />
           </label>
         </div>
+        <label class="slider-item">
+          <span>角度拉直 <b id="modal-val-crop-rot">0°</b></span>
+          <input type="range" id="modal-slider-crop-rot" min="-15" max="15" value="0" />
+        </label>
       </div>
       <div class="crop-modal-actions">
-        <button type="button" class="studio-chip" id="btn-modal-crop-reset">↺ 置中重置</button>
+        <button type="button" class="studio-chip" id="btn-modal-crop-flip">⇄ 翻轉</button>
+        <button type="button" class="studio-chip" id="btn-modal-crop-reset">↺ 重置</button>
         <button type="button" class="btn-export-primary sm" id="btn-modal-crop-done">✓ 完成調整</button>
       </div>
     </div>
@@ -553,12 +625,12 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts -->
-  <script defer src="js/data.js?v=20270102a"></script>
-  <script defer src="js/audio.js?v=20270102a"></script>
-  <script defer src="js/textures.js?v=20270102b"></script>
-  <script defer src="js/filters.js?v=20270102a"></script>
-  <script defer src="js/stickers.js?v=20270102a"></script>
-  <script defer src="js/composer.js?v=20270102a"></script>
-  <script defer src="js/app.js?v=20270102a"></script>
+  <script defer src="js/data.js?v=20270102c"></script>
+  <script defer src="js/audio.js?v=20270102c"></script>
+  <script defer src="js/textures.js?v=20270102c"></script>
+  <script defer src="js/filters.js?v=20270102c"></script>
+  <script defer src="js/stickers.js?v=20270102c"></script>
+  <script defer src="js/composer.js?v=20270102c"></script>
+  <script defer src="js/app.js?v=20270102c"></script>
 </body>
 </html>
