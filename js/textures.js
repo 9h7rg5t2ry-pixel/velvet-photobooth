@@ -372,6 +372,284 @@
       for (var gx = 0; gx < w; gx += gs * 2) ctx.fillRect(gx, 0, gs, h);
       for (var gy = 0; gy < h; gy += gs * 2) ctx.fillRect(0, gy, w, gs);
       addNoise(ctx, w, h, 0.025, true);
+    } else if (paperId === 'cny-brocade') {
+      var cnyGrad = ctx.createRadialGradient(w * 0.5, h * 0.35, w * 0.06, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+      cnyGrad.addColorStop(0, '#A61C22');
+      cnyGrad.addColorStop(0.55, '#7A1016');
+      cnyGrad.addColorStop(1, '#4B080C');
+      ctx.fillStyle = cnyGrad;
+      ctx.fillRect(0, 0, w, h);
+      // Subtle auspicious golden interlocking coin/cloud arcs
+      var cr = Math.max(24, Math.round(Math.min(w, h) * 0.08));
+      ctx.strokeStyle = 'rgba(238, 194, 102, 0.13)';
+      ctx.lineWidth = Math.max(1.2, cr * 0.045);
+      for (var cy2 = -cr; cy2 < h + cr * 2; cy2 += cr) {
+        var cRow = Math.round(cy2 / cr);
+        var cox = cRow % 2 === 0 ? 0 : cr * 0.5;
+        for (var cx2 = -cr; cx2 < w + cr * 2; cx2 += cr) {
+          ctx.beginPath();
+          ctx.arc(cx2 + cox, cy2, cr * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      // Fine gold-leaf flakes
+      var cnySeed = 8888;
+      function cnyRand() {
+        cnySeed = (cnySeed * 1664525 + 1013904223) % 4294967296;
+        return cnySeed / 4294967296;
+      }
+      for (var gi = 0; gi < 90; gi++) {
+        var gfx = cnyRand() * w;
+        var gfy = cnyRand() * h;
+        var gfs = 1.6 + cnyRand() * 5.2;
+        ctx.save();
+        ctx.translate(gfx, gfy);
+        ctx.rotate(cnyRand() * Math.PI);
+        ctx.fillStyle = 'rgba(242, 204, 118, ' + (0.22 + cnyRand() * 0.42) + ')';
+        ctx.fillRect(-gfs * 0.5, -gfs * 0.35, gfs, gfs * 0.7);
+        ctx.restore();
+      }
+      addNoise(ctx, w, h, 0.032, true);
+      addVignette(ctx, w, h, 'rgba(38, 4, 6, 0.34)');
+    } else if (paperId === 'hk-mosaic') {
+      // Hong Kong Cha Chaan Teng retro jade/emerald square mosaic tile grid
+      ctx.fillStyle = '#0E221E';
+      ctx.fillRect(0, 0, w, h);
+      var tile = Math.max(22, Math.round(Math.min(w, h) * 0.068));
+      var grout = Math.max(2, Math.round(tile * 0.08));
+      var jadePalette = ['#1C4B42', '#23584E', '#173F37', '#205249', '#1A463E'];
+      var hkSeed = 1997;
+      function hkRand() {
+        hkSeed = (hkSeed * 1664525 + 1013904223) % 4294967296;
+        return hkSeed / 4294967296;
+      }
+      for (var ty = 0; ty < h; ty += tile) {
+        for (var tx = 0; tx < w; tx += tile) {
+          var glaze = jadePalette[Math.floor(hkRand() * jadePalette.length)];
+          ctx.fillStyle = glaze;
+          ctx.fillRect(tx + grout, ty + grout, tile - grout * 2, tile - grout * 2);
+          // Subtle top-left ceramic specular highlight line
+          ctx.strokeStyle = 'rgba(182, 240, 224, 0.16)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(tx + grout + 2, ty + tile - grout - 2);
+          ctx.lineTo(tx + grout + 2, ty + grout + 2);
+          ctx.lineTo(tx + tile - grout - 2, ty + grout + 2);
+          ctx.stroke();
+          // Soft bottom-right ceramic edge shade
+          ctx.strokeStyle = 'rgba(6, 20, 18, 0.35)';
+          ctx.beginPath();
+          ctx.moveTo(tx + tile - grout - 1.5, ty + grout + 2);
+          ctx.lineTo(tx + tile - grout - 1.5, ty + tile - grout - 1.5);
+          ctx.lineTo(tx + grout + 2, ty + tile - grout - 1.5);
+          ctx.stroke();
+        }
+      }
+      addNoise(ctx, w, h, 0.025, false);
+      addVignette(ctx, w, h, 'rgba(6, 14, 18, 0.42)');
+    } else if (paperId === 'y2k-checker') {
+      var ykGrad = ctx.createLinearGradient(0, 0, w, h);
+      ykGrad.addColorStop(0, '#EAEEFF');
+      ykGrad.addColorStop(0.5, '#DCE2FE');
+      ykGrad.addColorStop(1, '#CFD7FC');
+      ctx.fillStyle = ykGrad;
+      ctx.fillRect(0, 0, w, h);
+      var ykSize = Math.max(26, Math.round(Math.min(w, h) * 0.075));
+      ctx.fillStyle = 'rgba(112, 120, 218, 0.20)';
+      for (var yy = 0; yy < h; yy += ykSize) {
+        var yRow = Math.floor(yy / ykSize);
+        for (var yx = 0; yx < w; yx += ykSize) {
+          var yCol = Math.floor(yx / ykSize);
+          if ((yRow + yCol) % 2 === 0) {
+            ctx.fillRect(yx, yy, ykSize, ykSize);
+          }
+        }
+      }
+      // Diagonal metallic sheen
+      var sheen = ctx.createLinearGradient(0, 0, w, h);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.34)');
+      sheen.addColorStop(0.35, 'rgba(255,255,255,0)');
+      sheen.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+      sheen.addColorStop(0.7, 'rgba(255,255,255,0)');
+      sheen.addColorStop(1, 'rgba(255,255,255,0.28)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, w, h);
+      // Crisp '+' cyber registration crosshairs at grid intersections
+      ctx.strokeStyle = 'rgba(91, 79, 207, 0.36)';
+      ctx.lineWidth = 1.25;
+      var chLen = Math.max(4, Math.round(ykSize * 0.14));
+      for (var cy3 = ykSize; cy3 < h; cy3 += ykSize) {
+        for (var cx3 = ykSize; cx3 < w; cx3 += ykSize) {
+          ctx.beginPath();
+          ctx.moveTo(cx3 - chLen, cy3);
+          ctx.lineTo(cx3 + chLen, cy3);
+          ctx.moveTo(cx3, cy3 - chLen);
+          ctx.lineTo(cx3, cy3 + chLen);
+          ctx.stroke();
+        }
+      }
+      addNoise(ctx, w, h, 0.02, false);
+    } else if (paperId === 'matcha-plaid') {
+      ctx.fillStyle = '#F4F1E6';
+      ctx.fillRect(0, 0, w, h);
+      var ms = Math.max(30, Math.round(Math.min(w, h) * 0.095));
+      var mbw = Math.round(ms * 0.38);
+      ctx.fillStyle = 'rgba(102, 138, 94, 0.24)';
+      for (var mx = 0; mx < w; mx += ms) ctx.fillRect(mx, 0, mbw, h);
+      for (var my = 0; my < h; my += ms) ctx.fillRect(0, my, w, mbw);
+      // Thin roasted-hojicha windowpane lines
+      ctx.strokeStyle = 'rgba(154, 128, 92, 0.18)';
+      ctx.lineWidth = 1.5;
+      for (var hx = Math.round(ms * 0.68); hx < w; hx += ms) {
+        ctx.beginPath();
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx, h);
+        ctx.stroke();
+      }
+      for (var hy = Math.round(ms * 0.68); hy < h; hy += ms) {
+        ctx.beginPath();
+        ctx.moveTo(0, hy);
+        ctx.lineTo(w, hy);
+        ctx.stroke();
+      }
+      addNoise(ctx, w, h, 0.032, true);
+      addVignette(ctx, w, h, 'rgba(68, 86, 58, 0.11)');
+    } else if (paperId === 'sakura-petals') {
+      var skGrad = ctx.createLinearGradient(0, 0, w, h);
+      skGrad.addColorStop(0, '#FFF6F8');
+      skGrad.addColorStop(0.5, '#FCECEF');
+      skGrad.addColorStop(1, '#F9E2E8');
+      ctx.fillStyle = skGrad;
+      ctx.fillRect(0, 0, w, h);
+      var skSeed = 202704;
+      function skRand() {
+        skSeed = (skSeed * 1664525 + 1013904223) % 4294967296;
+        return skSeed / 4294967296;
+      }
+      var blossomCount = Math.max(12, Math.round((w * h) / 28000));
+      for (var bi = 0; bi < blossomCount; bi++) {
+        var bx = skRand() * w;
+        var by = skRand() * h;
+        var br = 8 + skRand() * 14;
+        var bRot = skRand() * Math.PI * 2;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(bRot);
+        for (var p = 0; p < 5; p++) {
+          ctx.save();
+          ctx.rotate((p * Math.PI * 2) / 5);
+          ctx.fillStyle = skRand() > 0.3 ? 'rgba(236, 146, 172, 0.34)' : 'rgba(255, 255, 255, 0.65)';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(br * 0.45, -br * 0.5, br * 0.25, -br);
+          ctx.lineTo(0, -br * 0.8);
+          ctx.lineTo(-br * 0.25, -br);
+          ctx.quadraticCurveTo(-br * 0.45, -br * 0.5, 0, 0);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = 'rgba(232, 184, 84, 0.55)';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1.5, br * 0.14), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      var petalCount = Math.max(24, Math.round((w * h) / 14000));
+      for (var pi = 0; pi < petalCount; pi++) {
+        var px2 = skRand() * w;
+        var py2 = skRand() * h;
+        var pr = 4 + skRand() * 7;
+        ctx.save();
+        ctx.translate(px2, py2);
+        ctx.rotate(skRand() * Math.PI * 2);
+        ctx.fillStyle = pi % 3 === 0 ? 'rgba(255, 255, 255, 0.65)' : 'rgba(236, 146, 172, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pr * 0.55, pr, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      addNoise(ctx, w, h, 0.022, true);
+    } else if (paperId === 'confetti-party') {
+      var cfGrad = ctx.createLinearGradient(0, 0, w, h);
+      cfGrad.addColorStop(0, '#FFF9EC');
+      cfGrad.addColorStop(1, '#F7ECD8');
+      ctx.fillStyle = cfGrad;
+      ctx.fillRect(0, 0, w, h);
+      var cfColors = ['#E26D8A', '#6FA8DC', '#E8B84B', '#7CC4A4', '#A98EDA'];
+      var cfSeed = 12345;
+      function cfRand() {
+        cfSeed = (cfSeed * 1664525 + 1013904223) % 4294967296;
+        return cfSeed / 4294967296;
+      }
+      var cfCount = Math.max(55, Math.round((w * h) / 7000));
+      for (var ci = 0; ci < cfCount; ci++) {
+        var cfx = cfRand() * w;
+        var cfy = cfRand() * h;
+        var cfs = 3.5 + cfRand() * 7;
+        ctx.save();
+        ctx.translate(cfx, cfy);
+        ctx.rotate(cfRand() * Math.PI * 2);
+        ctx.fillStyle = cfColors[Math.floor(cfRand() * cfColors.length)];
+        ctx.globalAlpha = 0.58 + cfRand() * 0.28;
+        var kind = ci % 4;
+        if (kind === 0 || kind === 1) {
+          ctx.fillRect(-cfs * 0.85, -cfs * 0.32, cfs * 1.7, cfs * 0.64);
+        } else if (kind === 2) {
+          ctx.beginPath();
+          ctx.arc(0, 0, cfs * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // 4-point star
+          ctx.beginPath();
+          ctx.moveTo(0, -cfs * 1.05);
+          ctx.quadraticCurveTo(0, 0, cfs * 1.05, 0);
+          ctx.quadraticCurveTo(0, 0, 0, cfs * 1.05);
+          ctx.quadraticCurveTo(0, 0, -cfs * 1.05, 0);
+          ctx.quadraticCurveTo(0, 0, 0, -cfs * 1.05);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+      addNoise(ctx, w, h, 0.022, true);
+    } else if (paperId === 'coastal-stripe') {
+      ctx.fillStyle = '#F7FBFF';
+      ctx.fillRect(0, 0, w, h);
+      var csW = Math.max(20, Math.round(Math.min(w, h) * 0.056));
+      ctx.fillStyle = 'rgba(92, 156, 212, 0.28)';
+      for (var csx = 0; csx < w; csx += csW * 2) {
+        ctx.fillRect(csx, 0, csW, h);
+      }
+      ctx.fillStyle = 'rgba(43, 108, 176, 0.16)';
+      for (var cpx = csW * 1.45; cpx < w; cpx += csW * 2) {
+        ctx.fillRect(cpx, 0, 2, h);
+      }
+      addNoise(ctx, w, h, 0.02, false);
+      addVignette(ctx, w, h, 'rgba(38, 86, 140, 0.09)');
+    } else if (paperId === 'champagne-silk') {
+      var shGrad = ctx.createLinearGradient(0, 0, w, h);
+      shGrad.addColorStop(0, '#FBF5EA');
+      shGrad.addColorStop(0.5, '#EADBC3');
+      shGrad.addColorStop(1, '#F7EFE0');
+      ctx.fillStyle = shGrad;
+      ctx.fillRect(0, 0, w, h);
+      // Soft sinusoidal silk-sheen bands
+      var bandCount = 6;
+      for (var sb = 0; sb < bandCount; sb++) {
+        var baseY = (h / bandCount) * sb;
+        ctx.save();
+        ctx.strokeStyle = sb % 2 === 0 ? 'rgba(255, 252, 245, 0.34)' : 'rgba(196, 168, 128, 0.14)';
+        ctx.lineWidth = Math.max(28, h * 0.08);
+        ctx.beginPath();
+        for (var sx2 = -20; sx2 <= w + 20; sx2 += 24) {
+          var sy2 = baseY + Math.sin(sx2 / (w * 0.28) + sb * 1.1) * (h * 0.045);
+          if (sx2 === -20) ctx.moveTo(sx2, sy2);
+          else ctx.lineTo(sx2, sy2);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      addNoise(ctx, w, h, 0.022, true);
     } else {
       // contact-black
       ctx.fillStyle = '#151518';

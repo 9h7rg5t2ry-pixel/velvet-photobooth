@@ -108,13 +108,26 @@
       state.filterId = theme.defaultFilter;
       state.title = theme.defaultTitle;
       state.note = theme.defaultNote;
+      if (theme.defaultStickers) {
+        state.stickers = theme.defaultStickers.slice();
+      }
       $('input-strip-title').value = state.title;
       $('input-strip-note').value = state.note;
+      invalidateCache();
     }
 
-    // Update topbar theme pills
+    // Update topbar pills, Lobby shelf cards & Theme Gallery modal cards
     document.querySelectorAll('.theme-pill-btn').forEach(function (btn) {
-      btn.classList.toggle('active', btn.dataset.theme === theme.id);
+      var isAct = btn.dataset.theme === theme.id;
+      btn.classList.toggle('active', isAct);
+      if (isAct && btn.scrollIntoView) {
+        try {
+          btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        } catch (e) {}
+      }
+    });
+    document.querySelectorAll('.theme-shelf-card, .theme-modal-item').forEach(function (el) {
+      el.classList.toggle('active', el.dataset.theme === theme.id);
     });
 
     if (state.screen === 'lobby') applyBackdrop(theme.lobbyPaper);
@@ -125,6 +138,9 @@
     renderPosePackSelect();
     updatePoseUI();
     renderLobbySampleStrip();
+    if (state.screen === 'booth') {
+      syncBoothControls();
+    }
     if (state.screen === 'studio') {
       syncStudioControlsUI();
       renderStudioPreview();
@@ -189,12 +205,86 @@
       b.type = 'button';
       b.className = 'theme-pill-btn' + (t.id === state.themeId ? ' active' : '');
       b.dataset.theme = t.id;
-      b.textContent = t.shortLabel;
+      var dot = document.createElement('span');
+      dot.className = 'theme-pill-dot';
+      dot.style.background = (t.css && t.css['--velvet']) || t.accent;
+      b.appendChild(dot);
+      b.appendChild(document.createTextNode(t.shortLabel));
       b.addEventListener('click', function () {
         VB.Audio.playClick();
         applyTheme(t.id, true);
+        toast('已切換主題：' + t.label);
       });
       wrap.appendChild(b);
+    });
+  }
+
+  function buildThemeGalleries() {
+    var shelf = $('lobby-theme-shelf');
+    var modalGrid = $('theme-gallery-grid');
+    if (shelf) shelf.innerHTML = '';
+    if (modalGrid) modalGrid.innerHTML = '';
+
+    var keys = Object.keys(VB.THEMES);
+    keys.forEach(function (key) {
+      var t = VB.THEMES[key];
+      var swatchUrl = VB.Textures.getSwatchUrl(t.defaultCardPaper);
+      var curtainHex = (t.css && t.css['--velvet']) || t.accent;
+      var accentHex = t.accent || ((t.css && t.css['--accent']) || '#D3A85A');
+
+      if (shelf) {
+        var card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'theme-shelf-card' + (t.id === state.themeId ? ' active' : '');
+        card.dataset.theme = t.id;
+        card.title = t.label;
+        card.innerHTML =
+          '<div class="theme-shelf-swatch" style="background-image:url(\'' + swatchUrl + '\')">' +
+            '<span class="theme-shelf-badge">' + t.badge + '</span>' +
+            '<span class="theme-shelf-curtain-dot" style="background:' + curtainHex + '"></span>' +
+          '</div>' +
+          '<div class="theme-shelf-meta">' +
+            '<span class="theme-shelf-name">' + t.shortLabel + '</span>' +
+            '<span class="theme-shelf-check">✓</span>' +
+          '</div>';
+        card.addEventListener('click', function () {
+          VB.Audio.playClick();
+          applyTheme(t.id, true);
+          toast('已切換主題：' + t.label);
+        });
+        shelf.appendChild(card);
+      }
+
+      if (modalGrid) {
+        var item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'theme-modal-item' + (t.id === state.themeId ? ' active' : '');
+        item.dataset.theme = t.id;
+        item.innerHTML =
+          '<div class="theme-modal-swatch" style="background-image:url(\'' + swatchUrl + '\')">' +
+            '<span class="theme-modal-badge">' + t.badge + '</span>' +
+            '<span class="theme-modal-dots">' +
+              '<span style="background:' + curtainHex + '"></span>' +
+              '<span style="background:' + accentHex + '"></span>' +
+            '</span>' +
+          '</div>' +
+          '<div class="theme-modal-body">' +
+            '<div class="theme-modal-title-row">' +
+              '<span class="theme-modal-title">' + t.shortLabel + '</span>' +
+              '<span class="theme-modal-check">使用中</span>' +
+            '</div>' +
+            '<div class="theme-modal-desc">' + (t.desc || t.label) + '</div>' +
+          '</div>';
+        item.addEventListener('click', function () {
+          VB.Audio.playClick();
+          applyTheme(t.id, true);
+          var m = $('theme-gallery-modal');
+          m.classList.add('hidden');
+          m.setAttribute('aria-hidden', 'true');
+          toast('已切換主題：' + t.label);
+        });
+        modalGrid.appendChild(item);
+      }
     });
   }
 
@@ -2315,11 +2405,31 @@
       r.setAttribute('aria-hidden', 'true');
       enterBoothWithCurtain();
     });
+
+    // Theme Gallery modal
+    var openThemeModal = function () {
+      VB.Audio.playClick();
+      var m = $('theme-gallery-modal');
+      m.classList.remove('hidden');
+      m.setAttribute('aria-hidden', 'false');
+    };
+    var closeThemeModal = function () {
+      var m = $('theme-gallery-modal');
+      m.classList.add('hidden');
+      m.setAttribute('aria-hidden', 'true');
+    };
+    $('btn-open-theme-gallery').addEventListener('click', openThemeModal);
+    $('btn-studio-open-themes').addEventListener('click', openThemeModal);
+    $('btn-close-theme-modal').addEventListener('click', closeThemeModal);
+    $('theme-gallery-modal').addEventListener('click', function (ev) {
+      if (ev.target === this) closeThemeModal();
+    });
   }
 
   function init() {
     ensureSlotArray();
     buildTopbarThemes();
+    buildThemeGalleries();
     buildMarqueeBulbs();
     buildBoothFilterUI();
     buildStudioControlsOnce();

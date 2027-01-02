@@ -133,8 +133,8 @@
       drawSprockets(ctx, w, h);
     }
 
-    // Subtle gold inner hairline for midnight-gold
-    if (frame.id === 'midnight-gold') {
+    // Subtle gold inner hairline for gold-foil frames
+    if (frame.id === 'midnight-gold' || frame.goldHairline) {
       ctx.strokeStyle = 'rgba(230,194,122,0.34)';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(8, 8, w - 16, h - 16);

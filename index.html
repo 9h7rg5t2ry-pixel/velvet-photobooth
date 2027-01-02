@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Great+Vibes&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261231b" />
+  <link rel="stylesheet" href="styles.css?v=20270102a" />
 </head>
 <body>
   <!-- Subtle ambient textured backdrop managed by JS per screen & theme -->
@@ -30,6 +30,7 @@
     </div>
     <nav class="theme-pills" id="theme-pills" aria-label="主題切換"></nav>
     <div class="topbar-actions">
+      <button type="button" class="top-pill" id="btn-open-theme-gallery">🎨 主題館 (12)</button>
       <button type="button" class="top-pill" id="btn-open-gift-composer">🎁 驚喜邀請卡</button>
       <button type="button" class="top-pill icon-only" id="btn-toggle-audio" title="切換音效" aria-label="切換音效">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -94,6 +95,15 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- Lobby 12-Theme Visual Shelf -->
+      <div class="lobby-theme-shelf-wrap" aria-label="拍貼亭主題風格一覽">
+        <div class="lobby-shelf-head">
+          <span class="lobby-shelf-title">🎨 挑選拍貼亭主題風格（12 款）</span>
+          <span class="lobby-shelf-sub">點擊即時切換木櫃、布簾、背景紙與預設色調</span>
+        </div>
+        <div class="lobby-theme-shelf" id="lobby-theme-shelf"></div>
       </div>
 
       <!-- Optional Preview Gift Envelope button if viewing a theme -->
@@ -279,7 +289,7 @@
             <div class="studio-heading">
               <span class="studio-eyebrow">Pick your paper</span>
               <h2>挑選背景紙與相卡樣式</h2>
-              <p>自由搭配 12 款質感背景紙、相片構圖位置、底片色調、文字與貼紙，打造專屬跨年四格。</p>
+              <p>自由搭配 12 款拍貼主題、20 款質感背景紙、相片構圖位置、底片色調、文字與貼紙，打造專屬跨年四格。</p>
             </div>
 
             <!-- 0. Photo Framing & Slot Order -->
@@ -322,6 +332,7 @@
             <!-- 1. Backing Papers -->
             <div class="control-block">
               <div class="block-label">背景紙樣式 <span id="active-paper-name" class="block-value">午夜藍金毛衣</span></div>
+              <button type="button" class="studio-chip studio-theme-shortcut" id="btn-studio-open-themes">🎨 一鍵切換整套拍貼主題（12 款風格）</button>
               <div class="paper-swatch-grid" id="paper-swatch-grid"></div>
             </div>
 
@@ -524,16 +535,30 @@
     </div>
   </div>
 
+  <!-- ==================== THEME GALLERY MODAL ==================== -->
+  <div id="theme-gallery-modal" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="composer-card theme-gallery-card">
+      <div class="composer-header">
+        <div>
+          <span class="composer-eyebrow">THEME GALLERY · 一鍵切換整套拍貼機</span>
+          <h3>拍貼亭主題館 · 12 款專屬風格</h3>
+        </div>
+        <button type="button" class="modal-close-btn" id="btn-close-theme-modal" aria-label="關閉">✕</button>
+      </div>
+      <div class="theme-gallery-grid" id="theme-gallery-grid"></div>
+    </div>
+  </div>
+
   <!-- Toast feedback -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts -->
-  <script defer src="js/data.js?v=20261231a"></script>
-  <script defer src="js/audio.js?v=20261231a"></script>
-  <script defer src="js/textures.js?v=20261231a"></script>
-  <script defer src="js/filters.js?v=20261231a"></script>
-  <script defer src="js/stickers.js?v=20261231a"></script>
-  <script defer src="js/composer.js?v=20261231a"></script>
-  <script defer src="js/app.js?v=20261231a"></script>
+  <script defer src="js/data.js?v=20270102a"></script>
+  <script defer src="js/audio.js?v=20270102a"></script>
+  <script defer src="js/textures.js?v=20270102a"></script>
+  <script defer src="js/filters.js?v=20270102a"></script>
+  <script defer src="js/stickers.js?v=20270102a"></script>
+  <script defer src="js/composer.js?v=20270102a"></script>
+  <script defer src="js/app.js?v=20270102a"></script>
 </body>
 </html>
