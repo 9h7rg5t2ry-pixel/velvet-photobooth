@@ -627,22 +627,22 @@
       addNoise(ctx, w, h, 0.02, false);
       addVignette(ctx, w, h, 'rgba(38, 86, 140, 0.09)');
     } else if (paperId === 'champagne-silk') {
-      var shGrad = ctx.createLinearGradient(0, 0, w, h);
-      shGrad.addColorStop(0, '#FBF5EA');
+      var shGrad = ctx.createLinearGradient(0, 0, w, 0);
+      shGrad.addColorStop(0, '#F7EFE0');
       shGrad.addColorStop(0.5, '#EADBC3');
       shGrad.addColorStop(1, '#F7EFE0');
       ctx.fillStyle = shGrad;
       ctx.fillRect(0, 0, w, h);
-      // Soft sinusoidal silk-sheen bands
+      // Seamless sinusoidal silk-sheen bands (wrap cleanly across tile edges)
       var bandCount = 6;
       for (var sb = 0; sb < bandCount; sb++) {
-        var baseY = (h / bandCount) * sb;
+        var baseY = ((sb + 0.5) / bandCount) * h;
         ctx.save();
         ctx.strokeStyle = sb % 2 === 0 ? 'rgba(255, 252, 245, 0.34)' : 'rgba(196, 168, 128, 0.14)';
-        ctx.lineWidth = Math.max(28, h * 0.08);
+        ctx.lineWidth = Math.max(24, h * 0.075);
         ctx.beginPath();
-        for (var sx2 = -20; sx2 <= w + 20; sx2 += 24) {
-          var sy2 = baseY + Math.sin(sx2 / (w * 0.28) + sb * 1.1) * (h * 0.045);
+        for (var sx2 = -20; sx2 <= w + 20; sx2 += 20) {
+          var sy2 = baseY + Math.sin((sx2 / w) * Math.PI * 2 + sb * 1.05) * (h * 0.032);
           if (sx2 === -20) ctx.moveTo(sx2, sy2);
           else ctx.lineTo(sx2, sy2);
         }
